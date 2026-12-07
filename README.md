@@ -19,6 +19,10 @@
   <sub><b>NÃO OFICIAL</b> · implementação local do sistema <a href="https://abazith.com/">Abazith</a>, criado por Samuel Alderson e Matt Garrett</sub>
 </div>
 
+<div align="center">
+  <a href="https://fermihart.github.io/abazith/"><b>▶ playground ao vivo</b></a>
+</div>
+
 ---
 
 > **A roda não é um alfabeto: é um instrumento.**
