@@ -56,6 +56,23 @@ make                            # compila
 ./abazith html abazith.html      # playground interativo no navegador
 ```
 
+## A TUI viva
+
+Capturas reais da interface (ncurses), quadro a quadro:
+
+<div align="center">
+<table>
+<tr>
+<td align="center"><img src="assets/tui-tabs.gif" width="440" alt="navegação entre abas"><br><sub><b>navegação</b> · 1..7 troca de aba · T troca o tema</sub></td>
+<td align="center"><img src="assets/tui-wheel.gif" width="440" alt="roda polar"><br><sub><b>a roda</b> · ←→ som · ↑↓ registro · Enter detalha</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="assets/tui-game.gif" width="440" alt="aba jogo"><br><sub><b>o jogo</b> · 1..4 responde · n próxima</sub></td>
+<td align="center"><img src="assets/tui-text.gif" width="440" alt="texto e análise"><br><sub><b>texto → análise</b> · i edita · 5 analisa</sub></td>
+</tr>
+</table>
+</div>
+
 <details>
 <summary><b>Todos os comandos</b></summary>
 

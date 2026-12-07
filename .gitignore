@@ -12,3 +12,6 @@
 
 # pré-visualização local do README (não versionada)
 /preview.html
+
+# checkpoints do Jupyter/Kaggle
+.ipynb_checkpoints/
