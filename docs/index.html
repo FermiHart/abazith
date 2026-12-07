@@ -54,6 +54,18 @@ button:hover{border-color:var(--acc);color:var(--acc)}
 .cell{width:34px;height:34px;flex:none;cursor:pointer;border-radius:4px}
 .cell:hover{background:#222a38}
 footer{color:var(--dim);font-size:11px;text-align:center;padding:10px 0 24px}
+body{background:radial-gradient(900px 520px at 82% -5%,rgba(217,164,65,.09),transparent 60%),radial-gradient(720px 420px at 8% 28%,rgba(90,165,176,.06),transparent 65%),var(--bg);background-attachment:fixed}
+.card{transition:border-color .25s ease,box-shadow .25s ease}
+.card:hover{border-color:#33405a;box-shadow:0 10px 40px rgba(0,0,0,.35)}
+#viz{width:100%;height:64px;display:block;background:#0b0d12;border:1px solid var(--line);border-radius:8px;margin:10px 0}
+#iforms div{cursor:pointer;border-radius:6px;padding:2px}
+#iforms div:hover{background:#1d2431}
+#iforms div:hover span{color:var(--acc)}
+#wsel{fill:none;stroke:var(--acc);stroke-width:1.3;pointer-events:none;filter:drop-shadow(0 0 5px rgba(217,164,65,.8))}
+.pulse{animation:gpulse .45s ease}
+@keyframes gpulse{0%{transform:scale(.9);opacity:.5}100%{transform:scale(1);opacity:1}}
+kbd{background:#1d2431;border:1px solid #33405a;border-radius:4px;padding:0 5px;font-size:11px}
+.hint{text-align:center;color:var(--dim);font-size:11px;margin:8px 0 0}
 @media(max-width:820px){main{grid-template-columns:1fr}.wheelcard{grid-row:auto}#qopts{grid-template-columns:1fr}}
 </style></head><body>
 <header><h1>ABAZITH <small>playground v3.0</small></h1>
@@ -356,14 +368,17 @@ footer{color:var(--dim);font-size:11px;text-align:center;padding:10px 0 24px}
 <circle cx='251.7' cy='65.0' r='8' fill='transparent' class='hit' data-el='23' data-reg='4'/>
 <text class='ctr' x='320.0' y='314.0'>ABAZITH</text>
 <text class='ctrs' x='320.0' y='332.0'>24 sons · 5 registros</text>
+<circle id='wsel' r='7' cx='-99' cy='-99'/>
 </svg>
+<p class='hint'>clique num ponto · <kbd>←</kbd><kbd>→</kbd> som · <kbd>↑</kbd><kbd>↓</kbd> registro · <kbd>espaço</kbd> toca</p>
 </section>
 <section class='card infocard'><h2 id='iname'>…</h2>
 <div class='big'><svg id='ibig' viewBox='0 0 100 100'><use id='iuse' href='#g8_4'/></svg></div>
 <p id='ireg' class='acc'></p><p id='iipa' class='dim'></p><p id='iess'></p>
-<div id='iforms' class='forms'></div><button id='iplay'>▶ ouvir</button></section>
+<canvas id='viz' width='520' height='64'></canvas>
+<div id='iforms' class='forms'></div><div class='row'><button id='iplay'>▶ ouvir</button><button id='irandom'>✦ surpreenda-me</button></div></section>
 <section class='card wordcard'><h2>Monte uma palavra</h2>
-<div id='strip'></div><div class='row'><button id='wplay'>▶ ouvir</button><button id='wclear'>limpar</button><button id='wadd'>+ glifo selecionado</button></div><div id='presets' class='row'></div></section>
+<div id='strip'></div><div class='row'><button id='wplay'>▶ ouvir</button><button id='wclear'>limpar</button><button id='wback'>⌫ remover</button><button id='wadd'>+ glifo selecionado</button></div><div id='presets' class='row'></div></section>
 <section class='card quizcard'><h2>Quiz</h2>
 <div class='qwrap'><svg id='qbig' viewBox='0 0 100 100'><use id='quse' href='#g8_4'/></svg>
 <div><p id='qprompt'></p><div id='qopts'></div><p id='qfb'></p>
@@ -716,13 +731,31 @@ footer{color:var(--dim);font-size:11px;text-align:center;padding:10px 0 24px}
 const EL=[['AE','ae',0,0,1,2,0.00,'abertura primordial, o sopro que inicia'],['B','b',1,1,1,4,0.00,'fechamento e liberação, corpo que nasce'],['G','g',1,1,1,5,0.00,'impacto gutural, massa que se move'],['D','d',1,1,1,4,0.00,'delimitação, o corte que dá forma'],['I','i',0,0,1,1,0.00,'intensidade, o ponto que se afirma'],['Z','z',2,2,1,5,0.93,'vibração contínua, zumbido que permeia'],['V','v',2,2,1,4,0.86,'veiculação, fluxo que atravessa'],['L','l',5,3,1,3,0.00,'superfície onde a radiação chega (lição R)'],['R','r',5,3,1,4,0.00,'fonte e radiação: sair, circular, voltar (oficial)'],['H','h',2,2,0,3,0.55,'sopro livre, espaço entre as coisas'],['T','t',1,1,0,3,0.00,'tensão, o toque que separa'],['J','j',3,2,1,4,0.82,'junção, salto entre estados'],['Y','y',5,3,1,3,0.00,'passagem, ponte que liga'],['K','k',1,1,0,4,0.00,'corte seco, estrutura que sustenta'],['W','w',5,3,1,6,0.00,'onda, envolvimento que abraça'],['M','m',4,3,1,5,0.00,'massa interna, o que nutre por dentro'],['N','n',4,3,1,6,0.00,'continuidade interna, fio que segue'],['S','s',2,2,0,6,0.96,'espraiamento sutil, o que se difunde'],['O','o',0,0,1,3,0.00,'totalidade: físico e energético juntos (lição R)'],['F','f',2,2,0,4,0.88,'fricção suave, difusão na borda'],['P','p',1,1,0,5,0.00,'pulso, projeção que parte'],['CH','tsh',3,2,0,3,0.82,'ruptura cheia, eclosão'],['SH','sh',2,2,0,5,0.82,'espraiamento sereno, campo que acalma'],['TH','th',2,2,0,4,0.92,'limiar, travessia entre dentro e fora']];
 const REGN=['Físico','Físico velado','Geral','Energético encarnado','Energético'];const REGS=['A','U','·','I','E'];const REGV=['A','U',null,'I','E'];
 const MANNER=['vogal','plosiva','fricativa','africada','nasal','aproximante'];
+const RING=[96,138,180,222,264],WC=320;
 const PRESETS=[{name:'ABAZITH',w:[[0,0],[1,0],[5,3],[10,2]]},{name:'LUZ',w:[[7,1],[5,2]]},{name:'SOM',w:[[17,2],[18,2],[15,2]]},{name:'RADIACAO',w:[[8,0],[3,3],[0,0],[13,0],[18,2]]},{name:'REALIDADE',w:[[8,4],[0,0],[7,3],[3,0],[3,4]]}];
 const $ = id => document.getElementById(id);
 const nm = (el,reg) => { if(el===0){ if(reg===2) return 'AE'; return REGV[reg]+REGV[reg]; } let s=EL[el][0]; if(reg!==2) s+=REGV[reg]; return s; };
-/* ---- áudio: espelho do sintetizador formântico do motor C ---- */
-let AC=null;
-const ac = () => { if(!AC) AC=new (window.AudioContext||window.webkitAudioContext)(); if(AC.state==='suspended') AC.resume(); return AC; };
-const FS=44100;
+/* ---- áudio: sintetizador formântico + compressor + reverb ---- */
+let AC=null, MASTER=null, ANALYSER=null, VERB=null, VERBGAIN=null;
+let FS=44100; /* vira a taxa nativa do contexto no primeiro clique */
+const makeImpulse = (dur, decay) => { const n=(FS*dur)|0, b=AC.createBuffer(2,n,FS);
+  for(let ch=0;ch<2;ch++){ const d=b.getChannelData(ch);
+    for(let i=0;i<n;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/n,decay); }
+  return b; };
+const ac = () => {
+  if(AC){ if(AC.state==='suspended') AC.resume(); return AC; }
+  AC=new (window.AudioContext||window.webkitAudioContext)();
+  FS=AC.sampleRate;
+  MASTER=AC.createGain(); MASTER.gain.value=0.9;
+  const comp=AC.createDynamicsCompressor();
+  comp.threshold.value=-18; comp.knee.value=18; comp.ratio.value=4;
+  ANALYSER=AC.createAnalyser(); ANALYSER.fftSize=2048;
+  VERB=AC.createConvolver(); VERB.buffer=makeImpulse(2.6,2.6);
+  VERBGAIN=AC.createGain(); VERBGAIN.gain.value=0.24;
+  MASTER.connect(comp); comp.connect(AC.destination);
+  MASTER.connect(ANALYSER);
+  MASTER.connect(VERB); VERB.connect(VERBGAIN); VERBGAIN.connect(comp);
+  return AC; };
 let rngState=0x1234ABCD;
 const noise = () => { rngState^=rngState<<13; rngState^=rngState>>>17; rngState^=rngState<<5; return (rngState|0)/2147483648; };
 const bq = (f0,Q) => { const w0=2*Math.PI*f0/FS,cw=Math.cos(w0),al=Math.sin(w0)/(2*Q),a0=1+al; return {b0:al/a0,b1:0,b2:-al/a0,a1:-2*cw/a0,a2:(1-al)/a0,z1:0,z2:0}; };
@@ -757,11 +790,25 @@ const synthGlyph = (el,reg) => { const e=EL[el]; let o=[];
   for(let i=0;i<((0.02*FS)|0);i++) o.push(0);
   return o; };
 const playSeq = seq => { if(!seq.length) return; const ctx=ac();
-  const chunks=seq.map(g=>synthGlyph(g[0],g[1])); let n=0; chunks.forEach(c=>n+=c.length);
-  const buf=ctx.createBuffer(1,n,FS),d=buf.getChannelData(0); let o=0;
-  chunks.forEach(c=>{ d.set(c,o); o+=c.length; });
-  const src=ctx.createBufferSource(); src.buffer=buf;
-  const g=ctx.createGain(); g.gain.value=0.8; src.connect(g).connect(ctx.destination); src.start(); };
+  const chunks=seq.map(g=>synthGlyph(g[0],g[1]));
+  const fade=Math.min(384,(FS*0.006)|0);
+  let n=0; chunks.forEach((c,i)=>{ n+=c.length-(i?fade:0); });
+  const out=new Float32Array(n); let o=0, peak=1e-9;
+  chunks.forEach((c,i)=>{
+    if(i) o-=fade;
+    for(let k=0;k<c.length;k++){
+      let g=1;
+      if(i&&k<fade) g=k/fade;
+      if(i<chunks.length-1&&k>=c.length-fade) g*=(c.length-k)/fade;
+      out[o+k]+=c[k]*g;
+      if(Math.abs(out[o+k])>peak) peak=Math.abs(out[o+k]);
+    }
+    o+=c.length;
+  });
+  if(peak>1e-6){ const g=0.85/peak; for(let i=0;i<n;i++) out[i]*=g; }
+  const buf=ctx.createBuffer(1,n,FS), d=buf.getChannelData(0); d.set(out);
+  const src=ctx.createBufferSource(); src.buffer=buf; src.connect(MASTER); src.start();
+  vizStart(n/FS); };
 /* ---- seleção e informação ---- */
 let sel=[8,4];
 const setSel = (el,reg,play) => { sel=[el,reg];
@@ -773,8 +820,14 @@ const setSel = (el,reg,play) => { sel=[el,reg];
   const forms=$('iforms'); forms.innerHTML='';
   for(let r=0;r<5;r++){ const d=document.createElement('div');
     d.innerHTML=`<svg viewBox='0 0 100 100'><use href='#g${el}_${r}'/></svg><span>${nm(el,r)}</span>`;
+    d.onclick=()=>setSel(el,r,true);
     forms.appendChild(d); }
-  if(play) playSeq([[el,reg]]); };
+  const a=-Math.PI/2+2*Math.PI*el/24, mark=$('wsel');
+  if(mark){ mark.setAttribute('cx',(WC+RING[reg]*Math.cos(a)).toFixed(1));
+            mark.setAttribute('cy',(WC+RING[reg]*Math.sin(a)).toFixed(1)); }
+  if(play){ playSeq([[el,reg]]);
+    const big=$('ibig');
+    if(big&&big.classList){ big.classList.remove('pulse'); void (big.offsetWidth||0); big.classList.add('pulse'); } } };
 document.addEventListener('click',ev=>{ const t=ev.target.closest&&ev.target.closest('.hit'); if(!t) return; setSel(+t.dataset.el,+t.dataset.reg,true); });
 $('iplay').onclick=()=>playSeq([sel]);
 /* ---- montar palavra ---- */
@@ -787,7 +840,32 @@ document.addEventListener('click',ev=>{ const t=ev.target.closest&&ev.target.clo
 $('wadd').onclick=()=>{ word.push(sel); renderStrip(); };
 $('wplay').onclick=()=>playSeq(word);
 $('wclear').onclick=()=>{ word=[]; renderStrip(); };
+$('wback').onclick=()=>{ word.pop(); renderStrip(); };
 const renderPresets = () => { const p=$('presets'); PRESETS.forEach(pr=>{ const b=document.createElement('button'); b.textContent=pr.name; b.onclick=()=>{ word=pr.w.slice(); renderStrip(); }; p.appendChild(b); }); };
+/* ---- visualizador ao vivo + teclado ---- */
+let vizRAF=0, vizUntil=0;
+const vizStart = dur => { vizUntil=performance.now()+dur*1000+400;
+  if(!vizRAF&&typeof requestAnimationFrame==='function') vizRAF=requestAnimationFrame(drawViz); };
+const drawViz = () => { vizRAF=0; const cv=$('viz');
+  if(!cv||!cv.getContext) return;
+  const ctx=cv.getContext('2d'), w=cv.width, h=cv.height;
+  ctx.clearRect(0,0,w,h); ctx.fillStyle='#0b0d12'; ctx.fillRect(0,0,w,h);
+  if(ANALYSER){ const a=new Float32Array(ANALYSER.fftSize); ANALYSER.getFloatTimeDomainData(a);
+    ctx.beginPath();
+    for(let i=0;i<a.length;i++){ const x=i/(a.length-1)*w, y=h/2-a[i]*h*0.45;
+      if(i) ctx.lineTo(x,y); else ctx.moveTo(x,y); }
+    ctx.strokeStyle='#d9a441'; ctx.lineWidth=1.4; ctx.shadowColor='#d9a441'; ctx.shadowBlur=8; ctx.stroke(); }
+  if(performance.now()<vizUntil&&typeof requestAnimationFrame==='function') vizRAF=requestAnimationFrame(drawViz); };
+document.addEventListener('keydown',ev=>{
+  if(ev.target&&/INPUT|TEXTAREA/.test(ev.target.tagName)) return;
+  const k=ev.key;
+  if(k==='ArrowLeft'){ setSel((sel[0]+23)%24,sel[1],true); ev.preventDefault(); }
+  else if(k==='ArrowRight'){ setSel((sel[0]+1)%24,sel[1],true); ev.preventDefault(); }
+  else if(k==='ArrowUp'){ setSel(sel[0],Math.min(4,sel[1]+1),true); ev.preventDefault(); }
+  else if(k==='ArrowDown'){ setSel(sel[0],Math.max(0,sel[1]-1),true); ev.preventDefault(); }
+  else if(k===' '){ playSeq([sel]); ev.preventDefault(); }
+});
+$('irandom').onclick=()=>setSel((Math.random()*24)|0,(Math.random()*5)|0,true);
 /* ---- quiz ---- */
 let qseed=(Date.now()>>>0)||1,qscore=0,qstreak=0,qbest=0,Q=null,qAnswered=false;
 const qr = () => { qseed^=qseed<<13; qseed^=qseed>>>17; qseed^=qseed<<5; return qseed>>>0; };

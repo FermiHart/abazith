@@ -596,12 +596,13 @@ static void html_symbols(FILE *f){
     }
     fputs("</svg>\n",f);
 }
+#define WHEEL_SIZE 640
+static const double WHEEL_RING[5]={96,138,180,222,264};
 static void html_wheel(FILE *f){
-    const int S=640; const double C=S/2.0;
-    const double ring[5]={96,138,180,222,264};
+    const int S=WHEEL_SIZE; const double C=S/2.0;
     fprintf(f,"<svg id='wheel' viewBox='0 0 %d %d'>\n",S,S);
     for(int r=0;r<5;r++)
-        fprintf(f,"<circle class='ring' cx='%.1f' cy='%.1f' r='%.1f'/>\n",C,C,ring[r]);
+        fprintf(f,"<circle class='ring' cx='%.1f' cy='%.1f' r='%.1f'/>\n",C,C,WHEEL_RING[r]);
     for(int el=0;el<N_ELEM;el++){
         double a=-PI/2+2*PI*el/N_ELEM;
         fprintf(f,"<line class='spoke' x1='%.1f' y1='%.1f' x2='%.1f' y2='%.1f'/>\n",
@@ -609,7 +610,7 @@ static void html_wheel(FILE *f){
         fprintf(f,"<text class='ename' x='%.1f' y='%.1f'>%s</text>\n",
                 C+312*cos(a),C+312*sin(a)+4,ELEMENTS[el].name);
         for(int reg=0;reg<5;reg++){
-            double x=C+ring[reg]*cos(a), y=C+ring[reg]*sin(a);
+            double x=C+WHEEL_RING[reg]*cos(a), y=C+WHEEL_RING[reg]*sin(a);
             fprintf(f,"<use href='#g%d_%d' x='%.1f' y='%.1f' width='17' height='17' class='wgl'/>\n",
                     el,reg,x-8.5,y-8.5);
             fprintf(f,"<circle cx='%.1f' cy='%.1f' r='8' fill='transparent' class='hit' data-el='%d' data-reg='%d'/>\n",
@@ -618,6 +619,7 @@ static void html_wheel(FILE *f){
     }
     fprintf(f,"<text class='ctr' x='%.1f' y='%.1f'>ABAZITH</text>\n",C,C-6);
     fprintf(f,"<text class='ctrs' x='%.1f' y='%.1f'>24 sons · 5 registros</text>\n",C,C+12);
+    fprintf(f,"<circle id='wsel' r='7' cx='-99' cy='-99'/>\n");
     fputs("</svg>\n",f);
 }
 static void html_grid(FILE *f){
@@ -667,6 +669,9 @@ static void js_elements(FILE *f){
     for(int r=0;r<5;r++){ fprintf(f,"%s",r?",":""); js_str(f,REG_NAME[r]); }
     fputs("];const REGS=['A','U','·','I','E'];const REGV=['A','U',null,'I','E'];\n",f);
     fputs("const MANNER=['vogal','plosiva','fricativa','africada','nasal','aproximante'];\n",f);
+    fprintf(f,"const RING=[");
+    for(int r=0;r<5;r++) fprintf(f,"%s%.0f",r?",":"",WHEEL_RING[r]);
+    fprintf(f,"],WC=%.0f;\n",WHEEL_SIZE/2.0);
 }
 
 /* CSS do playground (uma regra por linha, sem dependências) */
@@ -718,6 +723,18 @@ static const char *HTML_CSS[]={
 ".cell{width:34px;height:34px;flex:none;cursor:pointer;border-radius:4px}\n",
 ".cell:hover{background:#222a38}\n",
 "footer{color:var(--dim);font-size:11px;text-align:center;padding:10px 0 24px}\n",
+"body{background:radial-gradient(900px 520px at 82% -5%,rgba(217,164,65,.09),transparent 60%),radial-gradient(720px 420px at 8% 28%,rgba(90,165,176,.06),transparent 65%),var(--bg);background-attachment:fixed}\n",
+".card{transition:border-color .25s ease,box-shadow .25s ease}\n",
+".card:hover{border-color:#33405a;box-shadow:0 10px 40px rgba(0,0,0,.35)}\n",
+"#viz{width:100%;height:64px;display:block;background:#0b0d12;border:1px solid var(--line);border-radius:8px;margin:10px 0}\n",
+"#iforms div{cursor:pointer;border-radius:6px;padding:2px}\n",
+"#iforms div:hover{background:#1d2431}\n",
+"#iforms div:hover span{color:var(--acc)}\n",
+"#wsel{fill:none;stroke:var(--acc);stroke-width:1.3;pointer-events:none;filter:drop-shadow(0 0 5px rgba(217,164,65,.8))}\n",
+".pulse{animation:gpulse .45s ease}\n",
+"@keyframes gpulse{0%{transform:scale(.9);opacity:.5}100%{transform:scale(1);opacity:1}}\n",
+"kbd{background:#1d2431;border:1px solid #33405a;border-radius:4px;padding:0 5px;font-size:11px}\n",
+".hint{text-align:center;color:var(--dim);font-size:11px;margin:8px 0 0}\n",
 "@media(max-width:820px){main{grid-template-columns:1fr}.wheelcard{grid-row:auto}#qopts{grid-template-columns:1fr}}\n",
 NULL};
 
@@ -726,10 +743,27 @@ NULL};
 static const char *HTML_JS[]={
 "const $ = id => document.getElementById(id);\n",
 "const nm = (el,reg) => { if(el===0){ if(reg===2) return 'AE'; return REGV[reg]+REGV[reg]; } let s=EL[el][0]; if(reg!==2) s+=REGV[reg]; return s; };\n",
-"/* ---- áudio: espelho do sintetizador formântico do motor C ---- */\n",
-"let AC=null;\n",
-"const ac = () => { if(!AC) AC=new (window.AudioContext||window.webkitAudioContext)(); if(AC.state==='suspended') AC.resume(); return AC; };\n",
-"const FS=44100;\n",
+"/* ---- áudio: sintetizador formântico + compressor + reverb ---- */\n",
+"let AC=null, MASTER=null, ANALYSER=null, VERB=null, VERBGAIN=null;\n",
+"let FS=44100; /* vira a taxa nativa do contexto no primeiro clique */\n",
+"const makeImpulse = (dur, decay) => { const n=(FS*dur)|0, b=AC.createBuffer(2,n,FS);\n",
+"  for(let ch=0;ch<2;ch++){ const d=b.getChannelData(ch);\n",
+"    for(let i=0;i<n;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/n,decay); }\n",
+"  return b; };\n",
+"const ac = () => {\n",
+"  if(AC){ if(AC.state==='suspended') AC.resume(); return AC; }\n",
+"  AC=new (window.AudioContext||window.webkitAudioContext)();\n",
+"  FS=AC.sampleRate;\n",
+"  MASTER=AC.createGain(); MASTER.gain.value=0.9;\n",
+"  const comp=AC.createDynamicsCompressor();\n",
+"  comp.threshold.value=-18; comp.knee.value=18; comp.ratio.value=4;\n",
+"  ANALYSER=AC.createAnalyser(); ANALYSER.fftSize=2048;\n",
+"  VERB=AC.createConvolver(); VERB.buffer=makeImpulse(2.6,2.6);\n",
+"  VERBGAIN=AC.createGain(); VERBGAIN.gain.value=0.24;\n",
+"  MASTER.connect(comp); comp.connect(AC.destination);\n",
+"  MASTER.connect(ANALYSER);\n",
+"  MASTER.connect(VERB); VERB.connect(VERBGAIN); VERBGAIN.connect(comp);\n",
+"  return AC; };\n",
 "let rngState=0x1234ABCD;\n",
 "const noise = () => { rngState^=rngState<<13; rngState^=rngState>>>17; rngState^=rngState<<5; return (rngState|0)/2147483648; };\n",
 "const bq = (f0,Q) => { const w0=2*Math.PI*f0/FS,cw=Math.cos(w0),al=Math.sin(w0)/(2*Q),a0=1+al; return {b0:al/a0,b1:0,b2:-al/a0,a1:-2*cw/a0,a2:(1-al)/a0,z1:0,z2:0}; };\n",
@@ -764,11 +798,25 @@ static const char *HTML_JS[]={
 "  for(let i=0;i<((0.02*FS)|0);i++) o.push(0);\n",
 "  return o; };\n",
 "const playSeq = seq => { if(!seq.length) return; const ctx=ac();\n",
-"  const chunks=seq.map(g=>synthGlyph(g[0],g[1])); let n=0; chunks.forEach(c=>n+=c.length);\n",
-"  const buf=ctx.createBuffer(1,n,FS),d=buf.getChannelData(0); let o=0;\n",
-"  chunks.forEach(c=>{ d.set(c,o); o+=c.length; });\n",
-"  const src=ctx.createBufferSource(); src.buffer=buf;\n",
-"  const g=ctx.createGain(); g.gain.value=0.8; src.connect(g).connect(ctx.destination); src.start(); };\n",
+"  const chunks=seq.map(g=>synthGlyph(g[0],g[1]));\n",
+"  const fade=Math.min(384,(FS*0.006)|0);\n",
+"  let n=0; chunks.forEach((c,i)=>{ n+=c.length-(i?fade:0); });\n",
+"  const out=new Float32Array(n); let o=0, peak=1e-9;\n",
+"  chunks.forEach((c,i)=>{\n",
+"    if(i) o-=fade;\n",
+"    for(let k=0;k<c.length;k++){\n",
+"      let g=1;\n",
+"      if(i&&k<fade) g=k/fade;\n",
+"      if(i<chunks.length-1&&k>=c.length-fade) g*=(c.length-k)/fade;\n",
+"      out[o+k]+=c[k]*g;\n",
+"      if(Math.abs(out[o+k])>peak) peak=Math.abs(out[o+k]);\n",
+"    }\n",
+"    o+=c.length;\n",
+"  });\n",
+"  if(peak>1e-6){ const g=0.85/peak; for(let i=0;i<n;i++) out[i]*=g; }\n",
+"  const buf=ctx.createBuffer(1,n,FS), d=buf.getChannelData(0); d.set(out);\n",
+"  const src=ctx.createBufferSource(); src.buffer=buf; src.connect(MASTER); src.start();\n",
+"  vizStart(n/FS); };\n",
 "/* ---- seleção e informação ---- */\n",
 "let sel=[8,4];\n",
 "const setSel = (el,reg,play) => { sel=[el,reg];\n",
@@ -780,8 +828,14 @@ static const char *HTML_JS[]={
 "  const forms=$('iforms'); forms.innerHTML='';\n",
 "  for(let r=0;r<5;r++){ const d=document.createElement('div');\n",
 "    d.innerHTML=`<svg viewBox='0 0 100 100'><use href='#g${el}_${r}'/></svg><span>${nm(el,r)}</span>`;\n",
+"    d.onclick=()=>setSel(el,r,true);\n",
 "    forms.appendChild(d); }\n",
-"  if(play) playSeq([[el,reg]]); };\n",
+"  const a=-Math.PI/2+2*Math.PI*el/24, mark=$('wsel');\n",
+"  if(mark){ mark.setAttribute('cx',(WC+RING[reg]*Math.cos(a)).toFixed(1));\n",
+"            mark.setAttribute('cy',(WC+RING[reg]*Math.sin(a)).toFixed(1)); }\n",
+"  if(play){ playSeq([[el,reg]]);\n",
+"    const big=$('ibig');\n",
+"    if(big&&big.classList){ big.classList.remove('pulse'); void (big.offsetWidth||0); big.classList.add('pulse'); } } };\n",
 "document.addEventListener('click',ev=>{ const t=ev.target.closest&&ev.target.closest('.hit'); if(!t) return; setSel(+t.dataset.el,+t.dataset.reg,true); });\n",
 "$('iplay').onclick=()=>playSeq([sel]);\n",
 "/* ---- montar palavra ---- */\n",
@@ -794,7 +848,32 @@ static const char *HTML_JS[]={
 "$('wadd').onclick=()=>{ word.push(sel); renderStrip(); };\n",
 "$('wplay').onclick=()=>playSeq(word);\n",
 "$('wclear').onclick=()=>{ word=[]; renderStrip(); };\n",
+"$('wback').onclick=()=>{ word.pop(); renderStrip(); };\n",
 "const renderPresets = () => { const p=$('presets'); PRESETS.forEach(pr=>{ const b=document.createElement('button'); b.textContent=pr.name; b.onclick=()=>{ word=pr.w.slice(); renderStrip(); }; p.appendChild(b); }); };\n",
+"/* ---- visualizador ao vivo + teclado ---- */\n",
+"let vizRAF=0, vizUntil=0;\n",
+"const vizStart = dur => { vizUntil=performance.now()+dur*1000+400;\n",
+"  if(!vizRAF&&typeof requestAnimationFrame==='function') vizRAF=requestAnimationFrame(drawViz); };\n",
+"const drawViz = () => { vizRAF=0; const cv=$('viz');\n",
+"  if(!cv||!cv.getContext) return;\n",
+"  const ctx=cv.getContext('2d'), w=cv.width, h=cv.height;\n",
+"  ctx.clearRect(0,0,w,h); ctx.fillStyle='#0b0d12'; ctx.fillRect(0,0,w,h);\n",
+"  if(ANALYSER){ const a=new Float32Array(ANALYSER.fftSize); ANALYSER.getFloatTimeDomainData(a);\n",
+"    ctx.beginPath();\n",
+"    for(let i=0;i<a.length;i++){ const x=i/(a.length-1)*w, y=h/2-a[i]*h*0.45;\n",
+"      if(i) ctx.lineTo(x,y); else ctx.moveTo(x,y); }\n",
+"    ctx.strokeStyle='#d9a441'; ctx.lineWidth=1.4; ctx.shadowColor='#d9a441'; ctx.shadowBlur=8; ctx.stroke(); }\n",
+"  if(performance.now()<vizUntil&&typeof requestAnimationFrame==='function') vizRAF=requestAnimationFrame(drawViz); };\n",
+"document.addEventListener('keydown',ev=>{\n",
+"  if(ev.target&&/INPUT|TEXTAREA/.test(ev.target.tagName)) return;\n",
+"  const k=ev.key;\n",
+"  if(k==='ArrowLeft'){ setSel((sel[0]+23)%24,sel[1],true); ev.preventDefault(); }\n",
+"  else if(k==='ArrowRight'){ setSel((sel[0]+1)%24,sel[1],true); ev.preventDefault(); }\n",
+"  else if(k==='ArrowUp'){ setSel(sel[0],Math.min(4,sel[1]+1),true); ev.preventDefault(); }\n",
+"  else if(k==='ArrowDown'){ setSel(sel[0],Math.max(0,sel[1]-1),true); ev.preventDefault(); }\n",
+"  else if(k===' '){ playSeq([sel]); ev.preventDefault(); }\n",
+"});\n",
+"$('irandom').onclick=()=>setSel((Math.random()*24)|0,(Math.random()*5)|0,true);\n",
 "/* ---- quiz ---- */\n",
 "let qseed=(Date.now()>>>0)||1,qscore=0,qstreak=0,qbest=0,Q=null,qAnswered=false;\n",
 "const qr = () => { qseed^=qseed<<13; qseed^=qseed>>>17; qseed^=qseed<<5; return qseed>>>0; };\n",
@@ -837,14 +916,17 @@ static int html_file(const char *path){
           "<main>\n",f);
     fputs("<section class='card wheelcard'><h2>A roda · 24 sons × 5 registros</h2>\n",f);
     html_wheel(f);
-    fputs("</section>\n",f);
+    fputs("<p class='hint'>clique num ponto · <kbd>←</kbd><kbd>→</kbd> som · <kbd>↑</kbd><kbd>↓</kbd> registro · <kbd>espaço</kbd> toca</p>\n</section>\n",f);
     fputs("<section class='card infocard'><h2 id='iname'>…</h2>\n"
           "<div class='big'><svg id='ibig' viewBox='0 0 100 100'><use id='iuse' href='#g8_4'/></svg></div>\n"
           "<p id='ireg' class='acc'></p><p id='iipa' class='dim'></p><p id='iess'></p>\n"
-          "<div id='iforms' class='forms'></div><button id='iplay'>▶ ouvir</button></section>\n",f);
+          "<canvas id='viz' width='520' height='64'></canvas>\n"
+          "<div id='iforms' class='forms'></div><div class='row'><button id='iplay'>▶ ouvir</button>"
+          "<button id='irandom'>✦ surpreenda-me</button></div></section>\n",f);
     fputs("<section class='card wordcard'><h2>Monte uma palavra</h2>\n"
           "<div id='strip'></div><div class='row'><button id='wplay'>▶ ouvir</button>"
-          "<button id='wclear'>limpar</button><button id='wadd'>+ glifo selecionado</button></div>"
+          "<button id='wclear'>limpar</button><button id='wback'>⌫ remover</button>"
+          "<button id='wadd'>+ glifo selecionado</button></div>"
           "<div id='presets' class='row'></div></section>\n",f);
     fputs("<section class='card quizcard'><h2>Quiz</h2>\n"
           "<div class='qwrap'><svg id='qbig' viewBox='0 0 100 100'><use id='quse' href='#g8_4'/></svg>\n"
