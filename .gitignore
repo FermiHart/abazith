@@ -1,0 +1,11 @@
+# binários e artefatos de build
+/abazith
+/abazith-asan
+*.o
+
+# saídas geradas pelo programa
+/*.html
+/*.svg
+/*.wav
+/*.azlx
+*.tmp

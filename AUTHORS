@@ -1,0 +1,31 @@
+<!--
+SPDX-License-Identifier: BSD-3-Clause
+SPDX-FileCopyrightText: 2026 F E R M I ∞ H A R T <contact@fermihart.com>
+https://github.com/fermihart · contact@fermihart.com
+-->
+
+# Autores e créditos
+
+## Sistema Abazith (conceito original)
+
+- **Samuel Alderson**
+- **Matt Garrett**
+- site oficial: <https://abazith.com/>
+
+Os nomes dos 24 elementos, a roda, os registros e os significados oficiais do
+sistema Abazith são de autoria deles. Esta implementação é local e **NÃO
+OFICIAL**: os glifos desenhados, as essências e as regras de transliteração
+são heurísticas próprias desta implementação, não material oficial.
+
+## Implementação local (ABAZITH ENGINE)
+
+- **F E R M I ∞ H A R T**
+- contato: contact@fermihart.com
+- github: <https://github.com/fermihart>
+
+## Licença
+
+O código desta implementação é distribuído sob **BSD-3-Clause** (texto
+completo em [`LICENSE`](LICENSE)). A licença cobre o código desta
+implementação, não o sistema Abazith nem sua propriedade intelectual, que
+permanece com seus criadores.
