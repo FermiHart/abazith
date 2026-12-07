@@ -1,0 +1,38 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='760' height='232' viewBox='0 0 760 232' role='img' aria-label='Um glifo, cinco registros'>
+<rect x='.5' y='.5' width='759' height='231' rx='14' fill='#141821' stroke='#232a38'/>
+<text x='28' y='38' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='13' letter-spacing='4' fill='#d9a441'>UM GLIFO · CINCO REGISTROS</text>
+<text x='28' y='58' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='11' fill='#565d6e'>R · fonte e radiação: sair, circular, voltar</text>
+<line x1='40' y1='128' x2='720' y2='128' stroke='#232a38' stroke-width='1'/>
+<g transform='translate(16,56)'>
+<path d='M60.00 42.00L90.00 72.00L60.00 102.00L30.00 72.00Z' fill='none' stroke='#e9e4d6' stroke-width='3.41' stroke-linejoin='round'/>
+</g>
+<text x='76' y='196' text-anchor='middle' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='16' fill='#d9a441'>A</text>
+<text x='76' y='214' text-anchor='middle' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='10' letter-spacing='1' fill='#565d6e'>físico</text>
+<line x1='76' y1='124' x2='76' y2='132' stroke='#d9a441' stroke-opacity='.6'/>
+<g transform='translate(166,56)'>
+<path d='M60.00 42.00Q69.55 62.45 90.00 72.00Q69.55 81.55 60.00 102.00Q50.45 81.55 30.00 72.00Q50.45 62.45 60.00 42.00' fill='none' stroke='#e9e4d6' stroke-width='2.73' stroke-linejoin='round'/>
+</g>
+<text x='226' y='196' text-anchor='middle' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='16' fill='#d9a441'>U</text>
+<text x='226' y='214' text-anchor='middle' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='10' letter-spacing='1' fill='#565d6e'>velado</text>
+<line x1='226' y1='124' x2='226' y2='132' stroke='#d9a441' stroke-opacity='.6'/>
+<g transform='translate(316,56)'>
+<circle cx='60.00' cy='72.00' r='31.80' fill='none' stroke='#565d6e' stroke-width='2.18'/>
+<path d='M60.00 42.00L90.00 72.00L60.00 102.00L30.00 72.00Z' fill='none' stroke='#e9e4d6' stroke-width='2.73' stroke-linejoin='round'/>
+</g>
+<text x='376' y='196' text-anchor='middle' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='16' fill='#d9a441'>·</text>
+<text x='376' y='214' text-anchor='middle' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='10' letter-spacing='1' fill='#565d6e'>geral</text>
+<line x1='376' y1='124' x2='376' y2='132' stroke='#d9a441' stroke-opacity='.6'/>
+<g transform='translate(466,56)'>
+<path d='M60.00 42.00Q67.42 64.58 90.00 72.00Q67.42 79.42 60.00 102.00Q52.58 79.42 30.00 72.00Q52.58 64.58 60.00 42.00' fill='none' stroke='#e9e4d6' stroke-width='2.73' stroke-linejoin='round'/>
+<circle cx='60.00' cy='72.00' r='3.90' fill='#e9e4d6'/>
+</g>
+<text x='526' y='196' text-anchor='middle' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='16' fill='#d9a441'>I</text>
+<text x='526' y='214' text-anchor='middle' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='10' letter-spacing='1' fill='#565d6e'>encarnado</text>
+<line x1='526' y1='124' x2='526' y2='132' stroke='#d9a441' stroke-opacity='.6'/>
+<g transform='translate(616,56)'>
+<path d='M60.00 38.40Q65.23 66.77 93.60 72.00Q65.23 77.23 60.00 105.60Q54.77 77.23 26.40 72.00Q54.77 66.77 60.00 38.40' fill='none' stroke='#d9a441' stroke-width='1.50' stroke-linejoin='round'/>
+</g>
+<text x='676' y='196' text-anchor='middle' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='16' fill='#d9a441'>E</text>
+<text x='676' y='214' text-anchor='middle' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='10' letter-spacing='1' fill='#565d6e'>energético</text>
+<line x1='676' y1='124' x2='676' y2='132' stroke='#d9a441' stroke-opacity='.6'/>
+</svg>

@@ -1,0 +1,25 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='900' height='478' viewBox='0 0 900 478' role='img' aria-label='terminal do abazith'>
+<rect x='.5' y='.5' width='899' height='477' rx='12' fill='#0b0d12' stroke='#232a38'/>
+<path d='M1 42 H899' stroke='#232a38'/>
+<circle cx='22' cy='21' r='5' fill='#c05050'/><circle cx='42' cy='21' r='5' fill='#d9a441'/><circle cx='62' cy='21' r='5' fill='#3fae6a'/>
+<text x='450.0' y='25' text-anchor='middle' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='11' letter-spacing='2' fill='#565d6e'>abazith · terminal</text>
+<text x='24' y='84' xml:space='preserve' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='13' fill='#d9a441'>$ ./abazith translate &quot;casa e caça&quot;</text>
+<text x='24' y='103' xml:space='preserve' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='13' fill='#c9c4b6'>  [KA] [ZA] [|] [EE] [|] [KA] [SA]</text>
+<text x='24' y='122' xml:space='preserve' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='13' fill='#c9c4b6'>  leitura: ka za | e | ka sa</text>
+<text x='24' y='141' xml:space='preserve' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='13' fill='#c9c4b6'>  7 glifo(s)</text>
+<text x='24' y='179' xml:space='preserve' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='13' fill='#d9a441'>$ ./abazith day 20261207</text>
+<text x='24' y='198' xml:space='preserve' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='13' fill='#c9c4b6'>  ABAZITH · elemento do dia 2026-12-07</text>
+<text x='24' y='217' xml:space='preserve' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='13' fill='#c9c4b6'></text>
+<text x='24' y='236' xml:space='preserve' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='13' fill='#c9c4b6'>        ████  ████</text>
+<text x='24' y='255' xml:space='preserve' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='13' fill='#c9c4b6'>        ██████████</text>
+<text x='24' y='274' xml:space='preserve' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='13' fill='#c9c4b6'>      ████  ██  ████</text>
+<text x='24' y='293' xml:space='preserve' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='13' fill='#c9c4b6'>    ████████  ████████</text>
+<text x='24' y='312' xml:space='preserve' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='13' fill='#c9c4b6'>          ██████</text>
+<text x='24' y='331' xml:space='preserve' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='13' fill='#c9c4b6'></text>
+<text x='24' y='350' xml:space='preserve' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='13' fill='#c9c4b6'>  M · Energético encarnado · glifo MI</text>
+<text x='24' y='369' xml:space='preserve' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='13' fill='#c9c4b6'>  /m/ · nasal sonora</text>
+<text x='24' y='388' xml:space='preserve' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='13' fill='#c9c4b6'>  essência: massa interna, o que nutre por dentro</text>
+<text x='24' y='407' xml:space='preserve' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='13' fill='#c9c4b6'>  formas: MA MU M MI ME</text>
+<text x='24' y='445' xml:space='preserve' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='13' fill='#d9a441'>$ _</text>
+<rect x='47.4' y='434' width='8' height='14' fill='#d9a441'><animate attributeName='opacity' values='1;0;1' dur='1.2s' repeatCount='indefinite'/></rect>
+</svg>

@@ -9,3 +9,6 @@
 /*.wav
 /*.azlx
 *.tmp
+
+# pré-visualização local do README (não versionada)
+/preview.html
