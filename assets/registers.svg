@@ -1,38 +1,37 @@
-<svg xmlns='http://www.w3.org/2000/svg' width='760' height='232' viewBox='0 0 760 232' role='img' aria-label='Um glifo, cinco registros'>
+<svg xmlns='http://www.w3.org/2000/svg' width='760' height='232' viewBox='0 0 760 232' role='img' aria-label='One glyph, five registers'>
 <rect x='.5' y='.5' width='759' height='231' rx='14' fill='#141821' stroke='#232a38'/>
-<text x='28' y='38' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='13' letter-spacing='4' fill='#d9a441'>UM GLIFO · CINCO REGISTROS</text>
-<text x='28' y='58' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='11' fill='#565d6e'>R · fonte e radiação: sair, circular, voltar</text>
+<text x='28' y='38' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='13' letter-spacing='4' fill='#d9a441'>ONE GLYPH · FIVE REGISTERS</text>
+<text x='28' y='58' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='11' fill='#565d6e'>R · source and radiation: leave, circle, return</text>
 <line x1='40' y1='128' x2='720' y2='128' stroke='#232a38' stroke-width='1'/>
 <g transform='translate(16,56)'>
-<path d='M60.00 42.00L90.00 72.00L60.00 102.00L30.00 72.00Z' fill='none' stroke='#e9e4d6' stroke-width='3.41' stroke-linejoin='round'/>
+<path d='M81.62 72.00 L60.00 93.62 L38.28 72.00 L60.00 50.38 Z' fill='none' stroke='#e9e4d6' stroke-width='3.41' stroke-linecap='round' stroke-linejoin='round'/>
 </g>
 <text x='76' y='196' text-anchor='middle' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='16' fill='#d9a441'>A</text>
-<text x='76' y='214' text-anchor='middle' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='10' letter-spacing='1' fill='#565d6e'>físico</text>
+<text x='76' y='214' text-anchor='middle' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='10' letter-spacing='1' fill='#565d6e'>physical</text>
 <line x1='76' y1='124' x2='76' y2='132' stroke='#d9a441' stroke-opacity='.6'/>
 <g transform='translate(166,56)'>
-<path d='M60.00 42.00Q69.55 62.45 90.00 72.00Q69.55 81.55 60.00 102.00Q50.45 81.55 30.00 72.00Q50.45 62.45 60.00 42.00' fill='none' stroke='#e9e4d6' stroke-width='2.73' stroke-linejoin='round'/>
+<path d='M60.00 92.05 C 58.42 89.07 55.85 84.75 51.60 80.50 C 47.25 76.15 42.92 73.47 39.85 72.00 C 43.02 70.33 47.17 67.65 51.40 63.40 C 55.55 59.25 58.33 55.02 59.90 51.85 C 61.48 54.92 64.05 59.25 68.40 63.60 C 72.65 67.95 76.97 70.53 80.05 72.00 C 76.97 73.47 72.55 76.15 68.30 80.50 C 64.05 84.75 61.48 89.07 60.00 92.05 Z' fill='none' stroke='#e9e4d6' stroke-width='2.73' stroke-linecap='round' stroke-linejoin='round'/>
 </g>
 <text x='226' y='196' text-anchor='middle' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='16' fill='#d9a441'>U</text>
-<text x='226' y='214' text-anchor='middle' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='10' letter-spacing='1' fill='#565d6e'>velado</text>
+<text x='226' y='214' text-anchor='middle' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='10' letter-spacing='1' fill='#565d6e'>veiled</text>
 <line x1='226' y1='124' x2='226' y2='132' stroke='#d9a441' stroke-opacity='.6'/>
 <g transform='translate(316,56)'>
-<circle cx='60.00' cy='72.00' r='31.80' fill='none' stroke='#565d6e' stroke-width='2.18'/>
-<path d='M60.00 42.00L90.00 72.00L60.00 102.00L30.00 72.00Z' fill='none' stroke='#e9e4d6' stroke-width='2.73' stroke-linejoin='round'/>
+<path d='M75.90 56.10 C 84.70 64.90 84.70 79.10 75.90 87.90 C 67.10 96.70 52.80 96.70 44.00 87.90 C 35.23 79.10 35.23 64.90 44.00 56.10 C 52.80 47.30 67.10 47.30 75.90 56.10 Z L37.48 72.00 C 40.85 70.22 45.67 67.35 50.53 62.53 C 55.25 57.77 58.22 52.85 60.00 49.48 L59.80 94.33 C 61.48 90.95 64.35 86.03 69.17 81.08 C 74.12 76.25 79.05 73.38 82.42 71.80 L59.80 94.33 C 58.22 91.05 55.45 86.12 50.62 81.28 C 45.77 76.45 40.85 73.58 37.48 72.00 L82.42 71.90 C 78.95 70.12 74.12 67.15 69.38 62.33 C 64.75 57.67 61.78 52.95 60.00 49.48' fill='none' stroke='#e9e4d6' stroke-width='2.73' stroke-linecap='round' stroke-linejoin='round'/>
 </g>
 <text x='376' y='196' text-anchor='middle' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='16' fill='#d9a441'>·</text>
-<text x='376' y='214' text-anchor='middle' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='10' letter-spacing='1' fill='#565d6e'>geral</text>
+<text x='376' y='214' text-anchor='middle' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='10' letter-spacing='1' fill='#565d6e'>general</text>
 <line x1='376' y1='124' x2='376' y2='132' stroke='#d9a441' stroke-opacity='.6'/>
 <g transform='translate(466,56)'>
-<path d='M60.00 42.00Q67.42 64.58 90.00 72.00Q67.42 79.42 60.00 102.00Q52.58 79.42 30.00 72.00Q52.58 64.58 60.00 42.00' fill='none' stroke='#e9e4d6' stroke-width='2.73' stroke-linejoin='round'/>
-<circle cx='60.00' cy='72.00' r='3.90' fill='#e9e4d6'/>
+<path d='M60.00 92.05 C 58.42 89.07 55.85 84.75 51.60 80.50 C 47.25 76.15 42.92 73.47 39.85 72.00 C 43.02 70.33 47.17 67.65 51.40 63.40 C 55.55 59.25 58.33 55.02 59.90 51.95 C 61.48 54.92 64.05 59.35 68.40 63.60 C 72.65 67.95 76.97 70.53 80.05 72.00 C 76.97 73.58 72.55 76.15 68.30 80.50 C 64.05 84.75 61.48 89.07 60.00 92.05 Z' fill='none' stroke='#e9e4d6' stroke-width='2.73' stroke-linecap='round' stroke-linejoin='round'/>
+<path d='M59.95 72.00 L59.95 72.00' fill='none' stroke='#e9e4d6' stroke-width='2.73' stroke-linecap='round' stroke-linejoin='round'/>
 </g>
 <text x='526' y='196' text-anchor='middle' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='16' fill='#d9a441'>I</text>
-<text x='526' y='214' text-anchor='middle' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='10' letter-spacing='1' fill='#565d6e'>encarnado</text>
+<text x='526' y='214' text-anchor='middle' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='10' letter-spacing='1' fill='#565d6e'>embodied</text>
 <line x1='526' y1='124' x2='526' y2='132' stroke='#d9a441' stroke-opacity='.6'/>
 <g transform='translate(616,56)'>
-<path d='M60.00 38.40Q65.23 66.77 93.60 72.00Q65.23 77.23 60.00 105.60Q54.77 77.23 26.40 72.00Q54.77 66.77 60.00 38.40' fill='none' stroke='#d9a441' stroke-width='1.50' stroke-linejoin='round'/>
+<path d='M35.50 72.00 C 40.95 71.90 45.10 71.30 47.95 70.92 C 49.83 70.62 52.00 70.22 54.08 68.65 C 54.88 68.15 55.45 67.55 55.45 67.55 L55.45 67.55 C 55.45 67.55 56.15 66.88 56.65 66.17 C 58.12 64.00 58.52 61.92 58.82 59.95 C 59.30 57.10 59.80 52.95 60.00 47.60 C 60.10 52.95 60.60 57.10 61.08 59.95 C 61.38 61.92 61.78 64.00 63.25 66.17 C 63.75 66.88 64.45 67.55 64.45 67.55 L64.45 67.55 C 64.45 67.55 65.03 68.15 65.83 68.65 C 67.90 70.22 70.08 70.62 72.05 70.92 C 74.83 71.30 78.95 71.90 84.40 72.00 C 78.95 72.10 74.83 72.70 72.05 73.08 C 70.08 73.38 67.90 73.78 65.83 75.35 C 65.03 75.85 64.45 76.45 64.45 76.45 L64.45 76.45 C 64.45 76.45 63.75 77.12 63.25 77.83 C 61.78 80.00 61.38 82.08 61.08 84.05 C 60.60 86.90 60.10 91.05 60.00 96.40 C 59.80 91.05 59.30 86.90 58.82 84.05 C 58.52 82.08 58.12 80.00 56.65 77.83 C 56.15 77.12 55.45 76.45 55.45 76.45 L55.45 76.45 C 55.45 76.45 54.88 75.85 54.08 75.35 C 52.00 73.78 49.83 73.38 47.95 73.08 C 45.10 72.70 40.95 72.10 35.50 72.00 Z' fill='none' stroke='#d9a441' stroke-width='1.50' stroke-linecap='round' stroke-linejoin='round'/>
 </g>
 <text x='676' y='196' text-anchor='middle' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='16' fill='#d9a441'>E</text>
-<text x='676' y='214' text-anchor='middle' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='10' letter-spacing='1' fill='#565d6e'>energético</text>
+<text x='676' y='214' text-anchor='middle' font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size='10' letter-spacing='1' fill='#565d6e'>energetic</text>
 <line x1='676' y1='124' x2='676' y2='132' stroke='#d9a441' stroke-opacity='.6'/>
 </svg>

@@ -33,48 +33,49 @@
    POSSIBILITY OF SUCH DAMAGE.
 */
 /* =====================================================================
-   ABAZITH ENGINE  ·  abazith.c  ·  v3.0 (CLI + TUI unificados)
+   ABAZITH ENGINE  ·  abazith.c  ·  v3.0 (unified CLI + TUI)
    ---------------------------------------------------------------------
-   Implementação NÃO OFICIAL, em C11 puro (sem dependências externas
-   além de ncurses para a interface), do sistema Abazith
-   (https://abazith.com/), criado por Samuel Alderson e Matt Garrett:
-   24 elementos sonoros x 5 registros = 120 glifos.
+   NON-OFFICIAL C11 implementation (no external dependencies beyond
+   ncurses for the interface) of the Abazith system
+   (https://abazith.com/), created by Samuel Alderson and Matt Garrett:
+   24 sound elements x 5 registers = 120 glyphs.
 
-   Este arquivo único contém TODOS os subsistemas:
-     · Modelo do sistema  : elementos, registros, glifos, sílabas
-     · Motor G2P          : texto latino -> sequência de glifos (PT/EN)
-     · Renderizador SVG   : glifos procedurais, palavra, grade e roda
-     · Playground HTML    : roda/grade clicáveis, áudio WebAudio e quiz
-     · Sintetizador DSP   : síntese por formantes/biquad -> arquivo WAV
-     · Léxico persistente : hash table aberta + FNV-1a + CRC32 + arquivo
-     · Analisador         : histograma, densidade energética, entropia
-     · Jogo e descoberta  : quiz determinístico + elemento do dia
-     · CLI / REPL         : despacho por tabela de ponteiros de função
-     · Autoteste          : bateria de verificações internas
-     · TUI ncurses        : sete painéis, arte de terminal, editor UTF-8,
-                            popups, roda polar, mouse, exportação e léxico
+   This single file contains ALL subsystems:
+     · System model       : elements, registers, glyphs, syllables
+     · G2P engine         : Latin text -> glyph sequence (PT/EN)
+     · SVG renderer       : official glyphs, word, grid and wheel
+     · HTML playground    : clickable wheel/grid, WebAudio sound, quiz
+     · DSP synthesizer    : formant/biquad synthesis -> WAV file
+     · Persistent lexicon : open hash table + FNV-1a + CRC32 + file
+     · Analyzer           : histogram, energy density, entropy
+     · Game and discovery : deterministic quiz + element of the day
+     · CLI / REPL         : dispatch through a function-pointer table
+     · Selftest           : internal verification battery
+     · ncurses TUI        : seven panels, terminal art, UTF-8 editor,
+                            popups, polar wheel, mouse, export and lexicon
 
-   Modos de uso:
-     ./abazith                 abre a TUI (interface ncurses)
-     ./abazith tui             abre a TUI explicitamente
-     ./abazith repl            abre o REPL de texto
-     ./abazith <comando> ...   executa um comando e sai
-     ./abazith help            lista os comandos
+   Usage modes:
+     ./abazith                 opens the TUI (ncurses interface)
+     ./abazith tui             opens the TUI explicitly
+     ./abazith repl            opens the text REPL
+     ./abazith <command> ...   runs one command and exits
+     ./abazith help            lists the commands
 
-   Compilar (requer ncursesw):
-     make                      (ou o comando abaixo)
+   Build (requires ncursesw):
+     make                      (or the command below)
      gcc -O2 -std=c11 -Wall -Wextra -o abazith abazith.c -lncursesw -lm
    Debian/Ubuntu: sudo apt install libncurses-dev
    Fedora:        sudo dnf install ncurses-devel
-   A TUI usa UTF-8; rode num terminal com locale UTF-8.
+   The TUI uses UTF-8; run it in a terminal with a UTF-8 locale.
 
-   AVISO: as regras de transliteração, os desenhos dos glifos e as
-   "essências" dos elementos são HEURÍSTICAS LOCAIS de demonstração.
-   Os significados e glifos oficiais estão no Grid/Roda de abazith.com.
+   NOTE: the transliteration rules and the element "essences" are
+   LOCAL DEMONSTRATION HEURISTICS. The glyph outlines follow the
+   official chart published at abazith.com; the official meanings are
+   in the Grid/Wheel there.
 
-   Implementação local: F E R M I ∞ H A R T · contact@fermihart.com
-   github.com/fermihart · Licença BSD-3-Clause (texto completo acima e
-   no arquivo LICENSE).
+   Local implementation: F E R M I ∞ H A R T · contact@fermihart.com
+   github.com/fermihart · BSD-3-Clause license (full text above and in
+   the LICENSE file).
    ===================================================================== */
 #ifndef _POSIX_C_SOURCE
 #define _POSIX_C_SOURCE 200809L
@@ -99,15 +100,15 @@
 #define AZ_VERSION "3.0"
 
 /* ------------------------------------------------------------------ */
-/* 0. Utilidades básicas                                               */
+/* 0. Basic utilities                                                  */
 /* ------------------------------------------------------------------ */
-static void die(const char *msg){ fprintf(stderr,"erro fatal: %s\n",msg); exit(1); }
-static void *xmalloc(size_t n){ void *p=malloc(n?n:1); if(!p) die("sem memoria"); return p; }
-static void *xcalloc(size_t n,size_t s){ void *p=calloc(n?n:1,s?s:1); if(!p) die("sem memoria"); return p; }
-static void *xrealloc(void *p,size_t n){ void *q=realloc(p,n?n:1); if(!q) die("sem memoria"); return q; }
+static void die(const char *msg){ fprintf(stderr,"fatal error: %s\n",msg); exit(1); }
+static void *xmalloc(size_t n){ void *p=malloc(n?n:1); if(!p) die("out of memory"); return p; }
+static void *xcalloc(size_t n,size_t s){ void *p=calloc(n?n:1,s?s:1); if(!p) die("out of memory"); return p; }
+static void *xrealloc(void *p,size_t n){ void *q=realloc(p,n?n:1); if(!q) die("out of memory"); return q; }
 static char *xstrdup(const char *s){ size_t n=strlen(s)+1; char *p=xmalloc(n); memcpy(p,s,n); return p; }
 
-/* Vetor dinâmico de bytes (serialização / montagem de buffers) */
+/* Dynamic byte vector (serialization / buffer building) */
 typedef struct { uint8_t *v; size_t n, cap; } ByteBuf;
 static void bb_need(ByteBuf *b,size_t extra){
     if(b->n+extra>b->cap){ b->cap=(b->cap?b->cap*2:256);
@@ -122,7 +123,7 @@ static void bb_u64(ByteBuf *b,uint64_t x){ bb_u32(b,(uint32_t)x); bb_u32(b,(uint
 static void bb_mem(ByteBuf *b,const void *p,size_t n){ bb_need(b,n); memcpy(b->v+b->n,p,n); b->n+=n; }
 static void bb_str(ByteBuf *b,const char *s){ size_t n=strlen(s); bb_u16(b,(uint16_t)n); bb_mem(b,s,n); }
 
-/* CRC32 (polinômio refletido 0xEDB88320) */
+/* CRC32 (reflected polynomial 0xEDB88320) */
 static uint32_t crc_tab[256]; static bool crc_ready=false;
 static void crc_init(void){
     for(uint32_t i=0;i<256;i++){ uint32_t c=i;
@@ -138,9 +139,9 @@ static uint32_t crc32(const void *data,size_t n){
     return c^0xFFFFFFFFu;
 }
 
-/* Dobramento UTF-8 -> ASCII maiúsculo (acentos latinos comuns).
-   Nota: ç/Ç viram "SS" (e não "S") para que o pipeline distinga
-   "CAÇA" de "CASA" antes da regra S intervocálico -> Z.            */
+/* UTF-8 folding -> uppercase ASCII (common Latin accents).
+   Note: ç/Ç become "SS" (not "S") so the pipeline tells
+   "CAÇA" from "CASA" before the intervocalic S -> Z rule.          */
 static const char *C3_MAP[64]={
  "A","A","A","A","A","A","AE","SS","E","E","E","E","I","I","I","I",
  "D","N","O","O","O","O","O"," ","O","U","U","U","U","Y","TH","SS",
@@ -157,11 +158,11 @@ static void fold_utf8(const char *src,char *dst,size_t cap){
             dst[o++]=(char)toupper(*s); s++;
         } else if(*s==' '||*s=='\t'||*s=='\n'||*s=='\r'){
             dst[o++]=' '; s++;
-        } else if(*s>=0x80){ s++; }        /* outro UTF-8: ignora */
-        else { s++; }                       /* pontuação: ignora */
+        } else if(*s>=0x80){ s++; }        /* other UTF-8: skip */
+        else { s++; }                       /* punctuation: skip */
     }
     dst[o]=0;
-    /* compacta espaços */
+    /* squeeze spaces */
     size_t r=0,w=0; bool sp=false;
     while(dst[r]){ if(dst[r]==' '){ if(!sp&&w) dst[w++]=' '; sp=true; }
                    else { dst[w++]=dst[r]; sp=false; } r++; }
@@ -170,7 +171,7 @@ static void fold_utf8(const char *src,char *dst,size_t cap){
 }
 
 /* ------------------------------------------------------------------ */
-/* 1. Modelo do sistema Abazith                                        */
+/* 1. The Abazith system model                                         */
 /* ------------------------------------------------------------------ */
 enum { M_VOGAL, M_PLOSIVA, M_FRICATIVA, M_AFRIC, M_NASAL, M_APROX };
 enum { FAM_VOGAL, FAM_PLOSIVA, FAM_FRICATIVA, FAM_SONORANTE };
@@ -180,50 +181,50 @@ enum { EL_AE=0,EL_B,EL_G,EL_D,EL_I,EL_Z,EL_V,EL_L,EL_R,EL_H,EL_T,EL_J,
        N_ELEM=24 };
 
 typedef struct {
-    const char *name;    /* nome do elemento na roda        */
-    const char *ipa;     /* valor fonético aproximado       */
-    int manner;          /* modo de articulação             */
-    int family;          /* família geométrica do glifo     */
-    int voiced;          /* sonoro?                         */
-    int sides;           /* lados/pontas/ciclos/aneis       */
-    double hp;           /* coef. passa-alta p/ fricativas  */
-    const char *essence; /* resumo interpretativo LOCAL     */
+    const char *name;    /* element name on the wheel       */
+    const char *ipa;     /* approximate phonetic value      */
+    int manner;          /* manner of articulation          */
+    int family;          /* glyph shape family              */
+    int voiced;          /* voiced?                         */
+    int sides;           /* sides/points/cycles/rings       */
+    double hp;           /* high-pass coeff. for fricatives */
+    const char *essence; /* LOCAL interpretive summary      */
 } Element;
 
-/* Ordem da roda (abazith.com): AE B G D I Z V L R H T J Y K W M N S O F P CH SH TH */
+/* Wheel order (abazith.com): AE B G D I Z V L R H T J Y K W M N S O F P CH SH TH */
 static const Element ELEMENTS[N_ELEM]={
- {"AE","ae",M_VOGAL,FAM_VOGAL,1,2,0.0,"abertura primordial, o sopro que inicia"},
- {"B","b",M_PLOSIVA,FAM_PLOSIVA,1,4,0.0,"fechamento e liberação, corpo que nasce"},
- {"G","g",M_PLOSIVA,FAM_PLOSIVA,1,5,0.0,"impacto gutural, massa que se move"},
- {"D","d",M_PLOSIVA,FAM_PLOSIVA,1,4,0.0,"delimitação, o corte que dá forma"},
- {"I","i",M_VOGAL,FAM_VOGAL,1,1,0.0,"intensidade, o ponto que se afirma"},
- {"Z","z",M_FRICATIVA,FAM_FRICATIVA,1,5,0.93,"vibração contínua, zumbido que permeia"},
- {"V","v",M_FRICATIVA,FAM_FRICATIVA,1,4,0.86,"veiculação, fluxo que atravessa"},
- {"L","l",M_APROX,FAM_SONORANTE,1,3,0.0,"superfície onde a radiação chega (lição R)"},
- {"R","r",M_APROX,FAM_SONORANTE,1,4,0.0,"fonte e radiação: sair, circular, voltar (oficial)"},
- {"H","h",M_FRICATIVA,FAM_FRICATIVA,0,3,0.55,"sopro livre, espaço entre as coisas"},
- {"T","t",M_PLOSIVA,FAM_PLOSIVA,0,3,0.0,"tensão, o toque que separa"},
- {"J","j",M_AFRIC,FAM_FRICATIVA,1,4,0.82,"junção, salto entre estados"},
- {"Y","y",M_APROX,FAM_SONORANTE,1,3,0.0,"passagem, ponte que liga"},
- {"K","k",M_PLOSIVA,FAM_PLOSIVA,0,4,0.0,"corte seco, estrutura que sustenta"},
- {"W","w",M_APROX,FAM_SONORANTE,1,6,0.0,"onda, envolvimento que abraça"},
- {"M","m",M_NASAL,FAM_SONORANTE,1,5,0.0,"massa interna, o que nutre por dentro"},
- {"N","n",M_NASAL,FAM_SONORANTE,1,6,0.0,"continuidade interna, fio que segue"},
- {"S","s",M_FRICATIVA,FAM_FRICATIVA,0,6,0.96,"espraiamento sutil, o que se difunde"},
- {"O","o",M_VOGAL,FAM_VOGAL,1,3,0.0,"totalidade: físico e energético juntos (lição R)"},
- {"F","f",M_FRICATIVA,FAM_FRICATIVA,0,4,0.88,"fricção suave, difusão na borda"},
- {"P","p",M_PLOSIVA,FAM_PLOSIVA,0,5,0.0,"pulso, projeção que parte"},
- {"CH","tsh",M_AFRIC,FAM_FRICATIVA,0,3,0.82,"ruptura cheia, eclosão"},
- {"SH","sh",M_FRICATIVA,FAM_FRICATIVA,0,5,0.82,"espraiamento sereno, campo que acalma"},
- {"TH","th",M_FRICATIVA,FAM_FRICATIVA,0,4,0.92,"limiar, travessia entre dentro e fora"},
+ {"AE","ae",M_VOGAL,FAM_VOGAL,1,2,0.0,"primordial opening, the breath that begins"},
+ {"B","b",M_PLOSIVA,FAM_PLOSIVA,1,4,0.0,"closure and release, body that is born"},
+ {"G","g",M_PLOSIVA,FAM_PLOSIVA,1,5,0.0,"guttural impact, mass that moves"},
+ {"D","d",M_PLOSIVA,FAM_PLOSIVA,1,4,0.0,"delimitation, the cut that gives shape"},
+ {"I","i",M_VOGAL,FAM_VOGAL,1,1,0.0,"intensity, the point that asserts itself"},
+ {"Z","z",M_FRICATIVA,FAM_FRICATIVA,1,5,0.93,"continuous vibration, buzz that permeates"},
+ {"V","v",M_FRICATIVA,FAM_FRICATIVA,1,4,0.86,"conveyance, flow that crosses"},
+ {"L","l",M_APROX,FAM_SONORANTE,1,3,0.0,"surface where radiation arrives (R lesson)"},
+ {"R","r",M_APROX,FAM_SONORANTE,1,4,0.0,"source and radiation: leave, circle, return (official)"},
+ {"H","h",M_FRICATIVA,FAM_FRICATIVA,0,3,0.55,"free breath, space between things"},
+ {"T","t",M_PLOSIVA,FAM_PLOSIVA,0,3,0.0,"tension, the touch that separates"},
+ {"J","j",M_AFRIC,FAM_FRICATIVA,1,4,0.82,"junction, leap between states"},
+ {"Y","y",M_APROX,FAM_SONORANTE,1,3,0.0,"passage, bridge that connects"},
+ {"K","k",M_PLOSIVA,FAM_PLOSIVA,0,4,0.0,"dry cut, structure that sustains"},
+ {"W","w",M_APROX,FAM_SONORANTE,1,6,0.0,"wave, embrace that involves"},
+ {"M","m",M_NASAL,FAM_SONORANTE,1,5,0.0,"inner mass, what nurtures from within"},
+ {"N","n",M_NASAL,FAM_SONORANTE,1,6,0.0,"inner continuity, thread that follows"},
+ {"S","s",M_FRICATIVA,FAM_FRICATIVA,0,6,0.96,"subtle spreading, what diffuses"},
+ {"O","o",M_VOGAL,FAM_VOGAL,1,3,0.0,"totality: physical and energetic together (R lesson)"},
+ {"F","f",M_FRICATIVA,FAM_FRICATIVA,0,4,0.88,"soft friction, diffusion at the edge"},
+ {"P","p",M_PLOSIVA,FAM_PLOSIVA,0,5,0.0,"pulse, projection that departs"},
+ {"CH","tsh",M_AFRIC,FAM_FRICATIVA,0,3,0.82,"full rupture, bursting forth"},
+ {"SH","sh",M_FRICATIVA,FAM_FRICATIVA,0,5,0.82,"serene spreading, field that calms"},
+ {"TH","th",M_FRICATIVA,FAM_FRICATIVA,0,4,0.92,"threshold, crossing between inside and outside"},
 };
 
 static const char *REG_NAME[5]={
- "Físico","Físico velado","Geral","Energético encarnado","Energético"};
+ "Physical","Veiled physical","General","Embodied energetic","Energetic"};
 static const char REG_VOWEL[5]={'A','U',0,'I','E'};
 static const char *REG_SHORT[5]={"A","U","·","I","E"};
 
-typedef struct { int el; int reg; } AzGlyph;      /* el=-1: separador */
+typedef struct { int el; int reg; } AzGlyph;      /* el=-1: separator */
 typedef struct { AzGlyph *v; size_t n,cap; } AzWord;
 
 static void aw_push(AzWord *w,int el,int reg){
@@ -250,8 +251,8 @@ static void word_strip(const AzWord *w,char *out,size_t cap){
         o+=(size_t)snprintf(out+o,cap-o,"%s[%s]",i?" ":"",nm);
     }
 }
-/* Leitura fonética aproximada: IPA do elemento + vogal do registro.
-   Ex.: [KA] [SA] -> "ka sa"; [THU] -> "thu"; [II] -> "i".          */
+/* Approximate phonetic reading: element IPA + register vowel.
+   E.g.: [KA] [SA] -> "ka sa"; [THU] -> "thu"; [II] -> "i".         */
 static void word_spell(const AzWord *w,char *out,size_t cap){
     if(!cap) return;
     out[0]=0; size_t o=0;
@@ -272,13 +273,13 @@ static void word_spell(const AzWord *w,char *out,size_t cap){
 }
 
 /* ------------------------------------------------------------------ */
-/* 2. Motor G2P (grafema -> glifo). Heurística local, PT e EN.         */
-/*    Regra central: vogal após consoante vira o REGISTRO da consoante */
-/*    (cada glifo = uma sílaba). Consoante + O = consoante fechada +   */
-/*    glifo O, como no RO oficial. Sem vogal -> registro Geral.        */
-/*    v3: mais regras contextuais (ver az_parse) para PT e EN.         */
+/* 2. G2P engine (grapheme -> glyph). Local heuristic, PT and EN.      */
+/*    Core rule: a vowel after a consonant becomes that consonant's    */
+/*    REGISTER (each glyph = one syllable). Consonant + O = closed     */
+/*    consonant + glyph O, as in official RO. No vowel -> General.     */
+/*    v3: more contextual rules (see az_parse) for PT and EN.          */
 /* ------------------------------------------------------------------ */
-static int g_lang=0; /* 0=PT, 1=EN */
+static int g_lang=1; /* 0=PT, 1=EN */
 
 static int reg_of_vowel(char v){
     switch(v){case 'A':return REG_A;case 'U':return REG_U;
@@ -307,7 +308,7 @@ static void az_parse(const char *s,AzWord *w){
     while(i<L){
         char c=s[i];
         if(c==' '){ if(pend>=0){aw_push(w,pend,REG_GERAL);pend=-1;} aw_push(w,-1,-1); had_vowel=false; i++; continue; }
-        /* --- dígrafos / trígrafos --- */
+        /* --- digraphs / trigraphs --- */
         if(i+1<L){
             char a=c,b=s[i+1]; int seq[2]={-1,-1},ns=0,adv=0; bool silent=false;
             if(a=='C'&&b=='H'){ seq[0]=g_lang?EL_CH:EL_SH; ns=1; adv=2; }
@@ -343,10 +344,10 @@ static void az_parse(const char *s,AzWord *w){
                 i+=(size_t)adv; continue;
             }
         }
-        /* --- vogais --- */
+        /* --- vowels --- */
         if(is_vowel(c)){
-            /* E final mudo (magic E) no inglês: MAKE -> [MA][K];
-               mas THE/BE/HE mantêm o E (nenhuma vogal antes).          */
+            /* Silent final E (magic E) in English: MAKE -> [MA][K];
+               but THE/BE/HE keep the E (no vowel before it).             */
             if(g_lang&&c=='E'&&i==L-1&&pend>=0&&had_vowel){
                 aw_push(w,pend,REG_GERAL); pend=-1; i++; continue;
             }
@@ -361,12 +362,12 @@ static void az_parse(const char *s,AzWord *w){
                 case 'E': aw_push(w,EL_AE,REG_E); break;
                 case 'I': aw_push(w,EL_I,REG_GERAL); break;
                 case 'O': aw_push(w,EL_O,REG_GERAL); break;
-                case 'U': aw_push(w,EL_W,REG_U); break; /* aproximação local */
+                case 'U': aw_push(w,EL_W,REG_U); break; /* local approximation */
                 }
             }
             i++; continue;
         }
-        /* --- consoantes simples --- */
+        /* --- single consonants --- */
         {
             char prev=i?s[i-1]:' ';
             char next=(i+1<L)?s[i+1]:' ';
@@ -374,14 +375,14 @@ static void az_parse(const char *s,AzWord *w){
             if(el<0){ i++; continue; }
             if(!g_lang&&c=='S'&&is_vowel(prev)&&is_vowel(next)) el=EL_Z; /* CASA */
             if(c=='X'){
-                if(g_lang){ /* inglês: X = /ks/ */
+                if(g_lang){ /* English: X = /ks/ */
                     if(pend>=0){ aw_push(w,pend,REG_GERAL); pend=-1; }
                     aw_push(w,EL_K,REG_GERAL); pend=EL_S;
                     i++; continue;
                 }
-                if(!is_vowel(next)) el=EL_S;                       /* texto  */
-                else if(prev=='E'&&(i==1||s[i-2]==' ')) el=EL_Z;  /* exame  */
-                /* senão SH: xícara, abacaxi */
+                if(!is_vowel(next)) el=EL_S;                       /* text   */
+                else if(prev=='E'&&(i==1||s[i-2]==' ')) el=EL_Z;  /* exam   */
+                /* otherwise SH: xícara, abacaxi */
             }
             if(pend>=0){ aw_push(w,pend,REG_GERAL); pend=-1; }
             pend=el;
@@ -389,7 +390,7 @@ static void az_parse(const char *s,AzWord *w){
         }
     }
     if(pend>=0) aw_push(w,pend,REG_GERAL);
-    while(w->n&&w->v[w->n-1].el<0) w->n--; /* apara separador final */
+    while(w->n&&w->v[w->n-1].el<0) w->n--; /* trim trailing separator */
 }
 static void az_from_text(const char *text,AzWord *w){
     char *fold=xmalloc(strlen(text)*3+8);
@@ -399,11 +400,10 @@ static void az_from_text(const char *text,AzWord *w){
 }
 
 /* ------------------------------------------------------------------ */
-/* 3. Renderizador SVG procedural                                      */
-/*    Geometria do elemento R (lição oficial) como cânone da família   */
-/*    sonorante: A=losango sólido, U=estrela côncava, Geral=inscrito   */
-/*    no círculo, I=estrela+ponto central, E=estrela longa e fina.     */
-/*    As demais famílias recebem transformações análogas.              */
+/* 3. Glyph renderer (official chart from abazith.com)                  */
+/*    Paths come from GLYPH_PATH (abazith_glyphs.h): the same 24x24     */
+/*    official outline feeds the wheel, the grid, the playground and   */
+/*    the TUI text art, so one glyph looks the same everywhere.         */
 /* ------------------------------------------------------------------ */
 #define COL_BG "#0d0f14"
 #define COL_INK "#e9e4d6"
@@ -443,81 +443,132 @@ static void svg_text(FILE *f,double x,double y,int size,const char *col,const ch
     svg_escape(f,txt);
     fputs("</text>\n",f);
 }
-static void svg_polygon(FILE *f,double cx,double cy,double r,int n,double sw,const char *col){
-    fprintf(f,"<path d='");
-    for(int k=0;k<n;k++){
-        double a=-PI/2+2*PI*k/n;
-        fprintf(f,"%c%.2f %.2f",k?'L':'M',cx+r*cos(a),cy+r*sin(a));
+/* Glyph geometry: the official chart (GLYPH_PATH, abazith_glyphs.h)
+   in the 24x24 viewBox space of abazith.com. The same outline feeds the
+   wheel, grid and playground SVG and the TUI text art.                 */
+#include "abazith_glyphs.h"
+
+/* Minimal SVG path parser (M L C Q Z h v and implicit relative numbers
+   after h/v). Each segment goes to the callback in 24x24 coordinates.  */
+typedef void (*PathSeg)(void *ctx,double x0,double y0,double x1,double y1,
+                        double x2,double y2,double x3,double y3,int kind);
+/* kind: 0=line, 1=cubic (x1,y1..x3,y3), 2=quadratic (x1,y1..x2,y2), 3=move, 4=close */
+static void path_walk(const char *d,PathSeg fn,void *ctx){
+    double x=0,y=0,sx=0,sy=0;
+    const char *p=d;
+    while(*p){
+        while(*p==' '||*p==',') p++;
+        char c=*p;
+        if(!c) break;
+        if(strchr("MLCQZhvmlcqz",c)){
+            p++;
+            if(c=='Z'||c=='z'){ fn(ctx,x,y,sx,sy,0,0,0,0,4); x=sx; y=sy; continue; }
+            if(c=='h'||c=='v'){
+                while(*p==' '||*p==',') p++;
+                char *end; double v=strtod(p,&end);
+                if(end==p) break;
+                p=end;
+                if(c=='h'){ fn(ctx,x,y,x+v,y,0,0,0,0,0); x+=v; }
+                else      { fn(ctx,x,y,x,y+v,0,0,0,0,0); y+=v; }
+                continue;
+            }
+            int abs=isupper((unsigned char)c);
+            int up=toupper((unsigned char)c);
+            for(;;){
+                double n[6]; int need=up=='M'||up=='L'?2:up=='C'?6:4;
+                int got=0;
+                for(int k=0;k<need;k++){
+                    while(*p==' '||*p==',') p++;
+                    char *end; double v=strtod(p,&end);
+                    if(end==p){ got=k; break; }
+                    n[k]=v; p=end; got=k+1;
+                }
+                if(got<need) break;
+                double ax=abs?n[0]:x+n[0], ay=abs?n[1]:y+n[1];
+                if(up=='M'){
+                    fn(ctx,x,y,ax,ay,0,0,0,0,3);  /* 3 = move, no stroke */
+                    x=ax; y=ay; sx=x; sy=y;
+                    up='L';  /* following commands after M are implicit L */
+                } else if(up=='L'){
+                    fn(ctx,x,y,ax,ay,0,0,0,0,0); x=ax; y=ay;
+                } else if(up=='C'){
+                    double bx=abs?n[2]:x+n[2], by=abs?n[3]:y+n[3];
+                    double cx=abs?n[4]:x+n[4], cy=abs?n[5]:y+n[5];
+                    fn(ctx,x,y,ax,ay,bx,by,cx,cy,1); x=cx; y=cy;
+                } else { /* Q */
+                    double bx=abs?n[2]:x+n[2], by=abs?n[3]:y+n[3];
+                    fn(ctx,x,y,ax,ay,bx,by,0,0,2); x=bx; y=by;
+                }
+                while(*p==' '||*p==',') p++;
+                if(!isdigit((unsigned char)*p)&&*p!='-'&&*p!='+') break;
+            }
+            continue;
+        }
+        p++;
     }
-    fprintf(f,"Z' fill='none' stroke='%s' stroke-width='%.2f' stroke-linejoin='round'/>\n",col,sw);
 }
-static void svg_star(FILE *f,double cx,double cy,double r,int n,double inner,double sw,const char *col){
-    fprintf(f,"<path d='");
-    for(int k=0;k<n;k++){
-        double a0=-PI/2+2*PI*k/n, am=a0+PI/n, a1=-PI/2+2*PI*(k+1)/n;
-        if(!k) fprintf(f,"M%.2f %.2f",cx+r*cos(a0),cy+r*sin(a0));
-        fprintf(f,"Q%.2f %.2f %.2f %.2f",cx+r*inner*cos(am),cy+r*inner*sin(am),
-                cx+r*cos(a1),cy+r*sin(a1));
+
+/* Also walks the chart's <circle cx= cy= r=> items (the dots). */
+typedef void (*CircleFn)(void *ctx,double cx,double cy,double r);
+static void circles_walk(const char *g,CircleFn fn,void *ctx){
+    const char *p=g;
+    while((p=strstr(p,"<circle "))){
+        double cx=0,cy=0,r=0;
+        const char *a;
+        if((a=strstr(p,"cx=\""))) cx=strtod(a+4,NULL);
+        if((a=strstr(p,"cy=\""))) cy=strtod(a+4,NULL);
+        if((a=strstr(p,"r=\"")))  r =strtod(a+3,NULL);
+        fn(ctx,cx,cy,r);
+        p+=8;
     }
-    fprintf(f,"' fill='none' stroke='%s' stroke-width='%.2f' stroke-linejoin='round'/>\n",col,sw);
 }
-static void svg_wave(FILE *f,double cx,double cy,double r,int cycles,int square,double amp,double sw,const char *col){
-    fprintf(f,"<path d='");
-    const int N=72;
-    for(int k=0;k<=N;k++){
-        double t=(double)k/N, x=cx-r+2*r*t;
-        double s=sin(2*PI*cycles*t);
-        double y=cy+amp*(square?(s>=0?-1.0:1.0):s);
-        fprintf(f,"%c%.2f %.2f",k?'L':'M',x,y);
-    }
-    fprintf(f,"' fill='none' stroke='%s' stroke-width='%.2f' stroke-linecap='round'/>\n",col,sw);
+/* Emits the official outline as an SVG element, scaling 24x24 -> (cx,cy,r). */
+typedef struct { FILE *f; double cx,cy,s; } SvgPathCtx;
+static void svg_path_seg(void *vc,double x0,double y0,double x1,double y1,
+                         double x2,double y2,double x3,double y3,int kind){
+    (void)x0; (void)y0;
+    SvgPathCtx *c=vc;
+    double s=c->s;
+    #define PX(px) (c->cx+((px)-12.0)*s)
+    #define PY(py) (c->cy+((py)-12.0)*s)
+    if(kind==3)      fprintf(c->f,"M%.2f %.2f",PX(x1),PY(y1));
+    else if(kind==4) fprintf(c->f,"Z");
+    else if(kind==0) fprintf(c->f,"L%.2f %.2f",PX(x1),PY(y1));
+    else if(kind==1) fprintf(c->f,"C %.2f %.2f %.2f %.2f %.2f %.2f",
+                            PX(x1),PY(y1),PX(x2),PY(y2),PX(x3),PY(y3));
+    else             fprintf(c->f,"Q %.2f %.2f %.2f %.2f",PX(x1),PY(y1),PX(x2),PY(y2));
+    #undef PX
+    #undef PY
+}
+typedef struct { FILE *f; double cx,cy,s; const char *ink; double sw; } SvgCircleCtx;
+static void svg_circle_seg(void *vc,double gx,double gy,double gr){
+    SvgCircleCtx *c=vc;
+    fprintf(c->f,"<circle cx='%.2f' cy='%.2f' r='%.2f' fill='none' stroke='%s' stroke-width='%.2f'/>\n",
+            c->cx+(gx-12.0)*c->s,c->cy+(gy-12.0)*c->s,gr*c->s,c->ink,c->sw);
 }
 static void draw_glyph(FILE *f,int el,int reg,double cx,double cy,double r){
-    const Element *e=&ELEMENTS[el];
     double sw=r/11.0;
     if(reg==REG_E) sw*=0.55;
     if(reg==REG_A) sw*=1.25;
     const char *ink=(reg==REG_E)?COL_ACC:COL_INK;
-    switch(e->family){
-    case FAM_PLOSIVA:
-    case FAM_SONORANTE:
-        switch(reg){
-        case REG_A:     svg_polygon(f,cx,cy,r,e->sides,sw,ink); break;
-        case REG_U:     svg_star(f,cx,cy,r,e->sides,0.45,sw,ink); break;
-        case REG_GERAL: svg_circle(f,cx,cy,r*1.06,sw*0.8,COL_DIM,NULL);
-                        svg_polygon(f,cx,cy,r,e->sides,sw,ink); break;
-        case REG_I:     svg_star(f,cx,cy,r,e->sides,0.35,sw,ink);
-                        svg_dot(f,cx,cy,r*0.13,ink); break;
-        case REG_E:     svg_star(f,cx,cy,r*1.12,e->sides,0.22,sw,ink); break;
-        }
-        break;
-    case FAM_FRICATIVA:
-        switch(reg){
-        case REG_A:     svg_wave(f,cx,cy,r,e->sides,1,r*0.45,sw,ink); break;
-        case REG_U:     svg_wave(f,cx,cy,r,e->sides,0,r*0.62,sw,ink); break;
-        case REG_GERAL: svg_circle(f,cx,cy,r*1.12,sw*0.8,COL_DIM,NULL);
-                        svg_wave(f,cx,cy,r*0.85,e->sides,0,r*0.5,sw,ink); break;
-        case REG_I:     svg_wave(f,cx,cy,r,e->sides,0,r*0.62,sw,ink);
-                        svg_dot(f,cx,cy,r*0.13,ink); break;
-        case REG_E:     svg_wave(f,cx,cy,r*1.1,e->sides,0,r*0.95,sw,ink); break;
-        }
-        break;
-    case FAM_VOGAL:
-        for(int k=1;k<=e->sides;k++)
-            svg_circle(f,cx,cy,r*k/e->sides,sw,ink,reg==REG_U?"4 3":NULL);
-        if(reg==REG_GERAL) svg_circle(f,cx,cy,r*1.15,sw*0.8,COL_DIM,NULL);
-        if(reg==REG_I)     svg_dot(f,cx,cy,r*0.13,ink);
-        if(reg==REG_A)     svg_dot(f,cx,cy,r*0.22,ink);
-        if(reg==REG_E)
-            for(int k=0;k<8;k++){
-                double a=2*PI*k/8;
-                fprintf(f,"<line x1='%.2f' y1='%.2f' x2='%.2f' y2='%.2f' "
-                          "stroke='%s' stroke-width='%.2f'/>\n",
-                        cx+r*1.05*cos(a),cy+r*1.05*sin(a),
-                        cx+r*1.30*cos(a),cy+r*1.30*sin(a),ink,sw);
-            }
-        break;
+    SvgPathCtx c={f,cx,cy,r/12.0};
+    const char *g=GLYPH_PATH[el][reg];
+    fprintf(f,"<path d='");
+    const char *p=g;
+    while((p=strstr(p,"d=\""))){
+        p+=3;
+        const char *q=strchr(p,'"');
+        if(!q) break;
+        char *d=xmalloc((size_t)(q-p)+1);
+        memcpy(d,p,(size_t)(q-p)); d[q-p]=0;
+        path_walk(d,svg_path_seg,&c);
+        free(d);
+        p=q;
     }
+    fprintf(f,"' fill='none' stroke='%s' stroke-width='%.2f' "
+              "stroke-linecap='round' stroke-linejoin='round'/>\n",ink,sw);
+    SvgCircleCtx cc={f,cx,cy,r/12.0,ink,sw};
+    circles_walk(GLYPH_PATH[el][reg],svg_circle_seg,&cc);
 }
 static int svg_word_file(const AzWord *w,const char *path,const char *title){
     FILE *f=fopen(path,"w"); if(!f) return -1;
@@ -541,7 +592,7 @@ static int svg_grid_file(const char *path){
     int cell=76, left=64, top=52;
     int W=left+N_ELEM*cell+16, H=top+5*cell+42;
     svg_open(f,W,H);
-    svg_text(f,W/2.0,22,14,COL_DIM,"ABAZITH · 24 elementos x 5 registros = 120 glifos (glifos procedurais locais)");
+    svg_text(f,W/2.0,22,14,COL_DIM,"ABAZITH · 24 elements x 5 registers = 120 glyphs (official chart outlines)");
     for(int c=0;c<N_ELEM;c++)
         svg_text(f,left+c*cell+cell/2.0,top-10,12,COL_ACC,ELEMENTS[c].name);
     for(int r=0;r<5;r++){
@@ -550,13 +601,13 @@ static int svg_grid_file(const char *path){
         for(int c=0;c<N_ELEM;c++)
             draw_glyph(f,c,reg,left+c*cell+cell/2.0,top+r*cell+cell/2.0,23);
     }
-    svg_text(f,W/2.0,H-14,11,COL_DIM,"E = energético (topo) · A = físico (base) · · = geral");
+    svg_text(f,W/2.0,H-14,11,COL_DIM,"E = energetic (top) · A = physical (bottom) · · = general");
     svg_close(f); fclose(f); return 0;
 }
 static int svg_wheel_file(const char *path){
     FILE *f=fopen(path,"w"); if(!f) return -1;
     const int S=960; const double C=S/2.0;
-    const double ring[5]={150,205,260,315,372}; /* A U Geral I E */
+    const double ring[5]={150,205,260,315,372}; /* A U General I E */
     svg_open(f,S,S);
     for(int r=0;r<5;r++) svg_circle(f,C,C,ring[r],0.8,COL_DIM,NULL);
     for(int i=0;i<N_ELEM;i++){
@@ -568,15 +619,16 @@ static int svg_wheel_file(const char *path){
             draw_glyph(f,i,r,C+ring[r]*cos(a),C+ring[r]*sin(a),16);
     }
     svg_text(f,C,C-4,16,COL_INK,"ABAZITH");
-    svg_text(f,C,C+16,10,COL_DIM,"a roda dos 24 sons");
+    svg_text(f,C,C+16,10,COL_DIM,"the wheel of 24 sounds");
     svg_close(f); fclose(f); return 0;
 }
 
 /* ------------------------------------------------------------------ */
-/* 4. Playground HTML autocontido                                     */
-/*     Gera um único .html sem dependências externas: a roda e a grade */
-/*     são os mesmos glifos procedurais do motor C (via <symbol>), e a */
-/*     interação (áudio, montar palavras, quiz) roda em JS embutido.   */
+/* 4. Self-contained HTML playground                                  */
+/*     Generates a single .html with no external dependencies: wheel  */
+/*     and grid follow the same official outlines as the C engine      */
+/*     (via <symbol>), and the interaction (audio, word building, quiz) */
+/*     runs in embedded JS.                                           */
 /* ------------------------------------------------------------------ */
 static void js_str(FILE *f,const char *s){
     fputc('\'',f);
@@ -618,7 +670,7 @@ static void html_wheel(FILE *f){
         }
     }
     fprintf(f,"<text class='ctr' x='%.1f' y='%.1f'>ABAZITH</text>\n",C,C-6);
-    fprintf(f,"<text class='ctrs' x='%.1f' y='%.1f'>24 sons · 5 registros</text>\n",C,C+12);
+    fprintf(f,"<text class='ctrs' x='%.1f' y='%.1f'>24 sounds · 5 registers</text>\n",C,C+12);
     fprintf(f,"<circle id='wsel' r='7' cx='-99' cy='-99'/>\n");
     fputs("</svg>\n",f);
 }
@@ -636,10 +688,10 @@ static void html_grid(FILE *f){
     fputs("</div>\n",f);
 }
 static void html_presets(FILE *f){
-    static const char *names[]={"ABAZITH","LUZ","SOM","RADIACAO","REALIDADE"};
+    static const char *names[]={"ABAZITH","LIGHT","SOUND","RADIATION","REALITY"};
     fputs("const PRESETS=[",f);
     for(size_t k=0;k<sizeof names/sizeof names[0];k++){
-        AzWord w={0}; az_from_text(names[k],&w);
+        AzWord w={0}; int lang=g_lang; g_lang=1; az_from_text(names[k],&w); g_lang=lang;
         fprintf(f,"%s{name:",k?",":"");
         js_str(f,names[k]);
         fputs(",w:[",f);
@@ -668,13 +720,13 @@ static void js_elements(FILE *f){
     fputs("const REGN=[",f);
     for(int r=0;r<5;r++){ fprintf(f,"%s",r?",":""); js_str(f,REG_NAME[r]); }
     fputs("];const REGS=['A','U','·','I','E'];const REGV=['A','U',null,'I','E'];\n",f);
-    fputs("const MANNER=['vogal','plosiva','fricativa','africada','nasal','aproximante'];\n",f);
+    fputs("const MANNER=['vowel','plosive','fricative','affricate','nasal','approximant'];\n",f);
     fprintf(f,"const RING=[");
     for(int r=0;r<5;r++) fprintf(f,"%s%.0f",r?",":"",WHEEL_RING[r]);
     fprintf(f,"],WC=%.0f;\n",WHEEL_SIZE/2.0);
 }
 
-/* CSS do playground (uma regra por linha, sem dependências) */
+/* Playground CSS (one rule per line, no dependencies) */
 static const char *HTML_CSS[]={
 ":root{--bg:#0d0f14;--ink:#e9e4d6;--acc:#d9a441;--dim:#565d6e;--card:#141821;--line:#232a38}\n",
 "*{box-sizing:border-box}\n",
@@ -738,14 +790,14 @@ static const char *HTML_CSS[]={
 "@media(max-width:820px){main{grid-template-columns:1fr}.wheelcard{grid-row:auto}#qopts{grid-template-columns:1fr}}\n",
 NULL};
 
-/* JS do playground: porta compacta do sintetizador DSP + interação.
-   Sem template strings que quebrem C: usa crases, que são literais.   */
+/* Playground JS: compact port of the DSP synth + interaction.
+   No template strings that break C: backticks are literals.        */
 static const char *HTML_JS[]={
 "const $ = id => document.getElementById(id);\n",
 "const nm = (el,reg) => { if(el===0){ if(reg===2) return 'AE'; return REGV[reg]+REGV[reg]; } let s=EL[el][0]; if(reg!==2) s+=REGV[reg]; return s; };\n",
-"/* ---- áudio: sintetizador formântico + compressor + reverb ---- */\n",
+"/* ---- audio: formant synth + compressor + reverb ---- */\n",
 "let AC=null, MASTER=null, ANALYSER=null, VERB=null, VERBGAIN=null;\n",
-"let FS=44100; /* vira a taxa nativa do contexto no primeiro clique */\n",
+"let FS=44100; /* becomes the native context rate on first click */\n",
 "const makeImpulse = (dur, decay) => { const n=(FS*dur)|0, b=AC.createBuffer(2,n,FS);\n",
 "  for(let ch=0;ch<2;ch++){ const d=b.getChannelData(ch);\n",
 "    for(let i=0;i<n;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/n,decay); }\n",
@@ -817,12 +869,12 @@ static const char *HTML_JS[]={
 "  const buf=ctx.createBuffer(1,n,FS), d=buf.getChannelData(0); d.set(out);\n",
 "  const src=ctx.createBufferSource(); src.buffer=buf; src.connect(MASTER); src.start();\n",
 "  vizStart(n/FS); };\n",
-"/* ---- seleção e informação ---- */\n",
+"/* ---- selection and information ---- */\n",
 "let sel=[8,4];\n",
 "const setSel = (el,reg,play) => { sel=[el,reg];\n",
 "  $('iname').textContent=EL[el][0]+' · '+nm(el,reg);\n",
-"  $('ireg').textContent='registro '+REGS[reg]+' · '+REGN[reg];\n",
-"  $('iipa').textContent='/'+EL[el][1]+'/ · '+MANNER[EL[el][2]]+' · '+(EL[el][4]?'sonora':'surda');\n",
+"  $('ireg').textContent='register '+REGS[reg]+' · '+REGN[reg];\n",
+"  $('iipa').textContent='/'+EL[el][1]+'/ · '+MANNER[EL[el][2]]+' · '+(EL[el][4]?'voiced':'voiceless');\n",
 "  $('iess').textContent=EL[el][7];\n",
 "  $('iuse').setAttribute('href','#g'+el+'_'+reg);\n",
 "  const forms=$('iforms'); forms.innerHTML='';\n",
@@ -838,7 +890,7 @@ static const char *HTML_JS[]={
 "    if(big&&big.classList){ big.classList.remove('pulse'); void (big.offsetWidth||0); big.classList.add('pulse'); } } };\n",
 "document.addEventListener('click',ev=>{ const t=ev.target.closest&&ev.target.closest('.hit'); if(!t) return; setSel(+t.dataset.el,+t.dataset.reg,true); });\n",
 "$('iplay').onclick=()=>playSeq([sel]);\n",
-"/* ---- montar palavra ---- */\n",
+"/* ---- build a word ---- */\n",
 "let word=[];\n",
 "const renderStrip = () => { const s=$('strip'); s.innerHTML='';\n",
 "  word.forEach(g=>{ const d=document.createElement('div'); d.className='g';\n",
@@ -850,7 +902,7 @@ static const char *HTML_JS[]={
 "$('wclear').onclick=()=>{ word=[]; renderStrip(); };\n",
 "$('wback').onclick=()=>{ word.pop(); renderStrip(); };\n",
 "const renderPresets = () => { const p=$('presets'); PRESETS.forEach(pr=>{ const b=document.createElement('button'); b.textContent=pr.name; b.onclick=()=>{ word=pr.w.slice(); renderStrip(); }; p.appendChild(b); }); };\n",
-"/* ---- visualizador ao vivo + teclado ---- */\n",
+"/* ---- live visualizer + keyboard ---- */\n",
 "let vizRAF=0, vizUntil=0;\n",
 "const vizStart = dur => { vizUntil=performance.now()+dur*1000+400;\n",
 "  if(!vizRAF&&typeof requestAnimationFrame==='function') vizRAF=requestAnimationFrame(drawViz); };\n",
@@ -878,7 +930,7 @@ static const char *HTML_JS[]={
 "let qseed=(Date.now()>>>0)||1,qscore=0,qstreak=0,qbest=0,Q=null,qAnswered=false;\n",
 "const qr = () => { qseed^=qseed<<13; qseed^=qseed>>>17; qseed^=qseed<<5; return qseed>>>0; };\n",
 "const renderQuiz = () => { $('quse').setAttribute('href','#g'+Q.el+'_'+Q.reg);\n",
-"  $('qprompt').textContent='Que elemento é este glifo?';\n",
+"  $('qprompt').textContent='Which element is this glyph?';\n",
 "  const o=$('qopts'); o.innerHTML='';\n",
 "  Q.opts.forEach((el,i)=>{ const b=document.createElement('button'); b.textContent=(i+1)+') '+EL[el][0];\n",
 "    b.onclick=()=>answerQuiz(i,b); o.appendChild(b); });\n",
@@ -892,7 +944,7 @@ static const char *HTML_JS[]={
 "  btn.classList.add(right?'right':'wrong');\n",
 "  if(!right) [...$('qopts').children].forEach((b,k)=>{ if(Q.opts[k]===Q.el) b.classList.add('right'); });\n",
 "  if(right){ qscore++; qstreak++; if(qstreak>qbest) qbest=qstreak; $('qfb').textContent='✓ '+EL[Q.el][7]; }\n",
-"  else { qstreak=0; $('qfb').textContent='✗ era '+EL[Q.el][0]+' — '+EL[Q.el][7]; }\n",
+"  else { qstreak=0; $('qfb').textContent='✗ it was '+EL[Q.el][0]+' — '+EL[Q.el][7]; }\n",
 "  playSeq([[Q.el,Q.reg]]);\n",
 "  $('qscore').textContent=qscore; $('qstreak').textContent=qstreak; $('qbest').textContent=qbest; };\n",
 "$('qnext').onclick=newQuiz;\n",
@@ -902,41 +954,41 @@ NULL};
 static int html_file(const char *path){
     FILE *f=fopen(path,"w"); if(!f) return -1;
     fputs("<!doctype html>\n"
-          "<!-- ABAZITH · playground · implementação local NÃO OFICIAL do sistema Abazith\n"
-          "     Autor: F E R M I ∞ H A R T · contact@fermihart.com · github.com/fermihart\n"
-          "     Licença: BSD-3-Clause (texto em LICENSE / abazith.c)\n"
-          "     Sistema Abazith: Samuel Alderson e Matt Garrett · abazith.com -->\n"
-          "<html lang='pt-BR'><head><meta charset='utf-8'>\n"
+          "<!-- ABAZITH · playground · NON-OFFICIAL local implementation of the Abazith system\n"
+          "     Author: F E R M I ∞ H A R T · contact@fermihart.com · github.com/fermihart\n"
+          "     License: BSD-3-Clause (text in LICENSE / abazith.c)\n"
+          "     Abazith system: Samuel Alderson and Matt Garrett · abazith.com -->\n"
+          "<html lang='en'><head><meta charset='utf-8'>\n"
           "<meta name='viewport' content='width=device-width,initial-scale=1'>\n"
           "<title>ABAZITH · playground</title>\n<style>\n",f);
     for(size_t i=0;HTML_CSS[i];i++) fputs(HTML_CSS[i],f);
     fputs("</style></head><body>\n"
           "<header><h1>ABAZITH <small>playground v" AZ_VERSION "</small></h1>\n"
-          "<p>clique na roda ou na grade para ouvir e ver um glifo · monte palavras · jogue o quiz</p></header>\n"
+          "<p>click the wheel or the grid to hear and see a glyph · build words · play the quiz</p></header>\n"
           "<main>\n",f);
-    fputs("<section class='card wheelcard'><h2>A roda · 24 sons × 5 registros</h2>\n",f);
+    fputs("<section class='card wheelcard'><h2>The wheel · 24 sounds × 5 registers</h2>\n",f);
     html_wheel(f);
-    fputs("<p class='hint'>clique num ponto · <kbd>←</kbd><kbd>→</kbd> som · <kbd>↑</kbd><kbd>↓</kbd> registro · <kbd>espaço</kbd> toca</p>\n</section>\n",f);
+    fputs("<p class='hint'>click a point · <kbd>←</kbd><kbd>→</kbd> sound · <kbd>↑</kbd><kbd>↓</kbd> register · <kbd>space</kbd> plays</p>\n</section>\n",f);
     fputs("<section class='card infocard'><h2 id='iname'>…</h2>\n"
           "<div class='big'><svg id='ibig' viewBox='0 0 100 100'><use id='iuse' href='#g8_4'/></svg></div>\n"
           "<p id='ireg' class='acc'></p><p id='iipa' class='dim'></p><p id='iess'></p>\n"
           "<canvas id='viz' width='520' height='64'></canvas>\n"
-          "<div id='iforms' class='forms'></div><div class='row'><button id='iplay'>▶ ouvir</button>"
-          "<button id='irandom'>✦ surpreenda-me</button></div></section>\n",f);
-    fputs("<section class='card wordcard'><h2>Monte uma palavra</h2>\n"
-          "<div id='strip'></div><div class='row'><button id='wplay'>▶ ouvir</button>"
-          "<button id='wclear'>limpar</button><button id='wback'>⌫ remover</button>"
-          "<button id='wadd'>+ glifo selecionado</button></div>"
+          "<div id='iforms' class='forms'></div><div class='row'><button id='iplay'>▶ listen</button>"
+          "<button id='irandom'>✦ surprise me</button></div></section>\n",f);
+    fputs("<section class='card wordcard'><h2>Build a word</h2>\n"
+          "<div id='strip'></div><div class='row'><button id='wplay'>▶ listen</button>"
+          "<button id='wclear'>clear</button><button id='wback'>⌫ remove</button>"
+          "<button id='wadd'>+ selected glyph</button></div>"
           "<div id='presets' class='row'></div></section>\n",f);
     fputs("<section class='card quizcard'><h2>Quiz</h2>\n"
           "<div class='qwrap'><svg id='qbig' viewBox='0 0 100 100'><use id='quse' href='#g8_4'/></svg>\n"
           "<div><p id='qprompt'></p><div id='qopts'></div><p id='qfb'></p>\n"
-          "<p class='dim'>acertos: <b id='qscore'>0</b> · sequência: <b id='qstreak'>0</b> · recorde: <b id='qbest'>0</b></p>\n"
-          "<button id='qnext'>próxima →</button></div></div></section>\n",f);
-    fputs("<section class='card gridcard'><h2>Os 120 glifos · do energético (E) ao físico (A)</h2>\n",f);
+          "<p class='dim'>correct: <b id='qscore'>0</b> · streak: <b id='qstreak'>0</b> · record: <b id='qbest'>0</b></p>\n"
+          "<button id='qnext'>next →</button></div></div></section>\n",f);
+    fputs("<section class='card gridcard'><h2>The 120 glyphs · from energetic (E) to physical (A)</h2>\n",f);
     html_grid(f);
     fputs("</section>\n</main>\n"
-          "<footer>implementação local não oficial · sistema de Samuel Alderson e Matt Garrett (abazith.com)<br>"
+          "<footer>non-official local implementation · system by Samuel Alderson and Matt Garrett (abazith.com)<br>"
           "F E R M I ∞ H A R T · contact@fermihart.com · github.com/fermihart · BSD-3-Clause</footer>\n",f);
     html_symbols(f);
     fputs("<script>\n",f);
@@ -949,11 +1001,11 @@ static int html_file(const char *path){
 }
 
 /* ------------------------------------------------------------------ */
-/* 5. Sintetizador DSP -> WAV (44.1 kHz, mono, 16 bits)                */
-/*    Vogais/registros: trem de fonte glotal + 2 filtros biquad        */
-/*    passa-banda (RBJ) em paralelo = síntese por formantes.           */
-/*    Fricativas: ruído xorshift passa-alta de 1 polo.                 */
-/*    Plosivas: fechamento + explosão + aspiração.                     */
+/* 5. DSP synthesizer -> WAV (44.1 kHz, mono, 16 bit)                  */
+/*    Vowels/registers: glottal source train + 2 parallel band-pass    */
+/*    biquad filters (RBJ) = formant synthesis.                        */
+/*    Fricatives: xorshift noise through a 1-pole high-pass.           */
+/*    Plosives: closure + burst + aspiration.                          */
 /* ------------------------------------------------------------------ */
 typedef struct { double *v; size_t n,cap; } FVec;
 static void fv_push(FVec *a,double x){
@@ -1047,7 +1099,7 @@ static void synth_cons(FVec *out,int el){
         else if(el==EL_Y){F1=300;F2=2200;} else if(el==EL_W){F1=300;F2=750;}
         double *buf=xmalloc((size_t)n*sizeof(double));
         synth_tone(buf,n,110,F1,F2,0.9);
-        if(el==EL_R) /* trilo leve */
+        if(el==EL_R) /* light trill */
             for(int i=0;i<n;i++) buf[i]*=0.65+0.35*sin(2*PI*27*i/FS);
         fv_add(out,buf,(size_t)n); free(buf);
         break;}
@@ -1089,10 +1141,10 @@ static int wav_write(const char *path,const FVec *a){
     fputs("fmt ",f); wr_u32(f,16);
     wr_u16(f,1);            /* PCM            */
     wr_u16(f,1);            /* mono           */
-    wr_u32(f,FS);           /* taxa           */
-    wr_u32(f,FS*2);         /* bytes/segundo  */
-    wr_u16(f,2);            /* alinhamento    */
-    wr_u16(f,16);           /* bits/amostra   */
+    wr_u32(f,FS);           /* sample rate    */
+    wr_u32(f,FS*2);         /* bytes/second   */
+    wr_u16(f,2);            /* block align    */
+    wr_u16(f,16);           /* bits/sample    */
     fputs("data",f); wr_u32(f,data);
     for(size_t i=0;i<a->n;i++){
         double s=a->v[i]*g;
@@ -1107,9 +1159,9 @@ static int wav_write(const char *path,const FVec *a){
 }
 
 /* ------------------------------------------------------------------ */
-/* 6. Léxico persistente: hash table de endereçamento aberto           */
-/*    FNV-1a, sondagem linear, lápides, rehash automático (fator 0.7)  */
-/*    Arquivo binário: magic AZLX + versão + entradas + CRC32          */
+/* 6. Persistent lexicon: open-addressing hash table                   */
+/*    FNV-1a, linear probing, tombstones, automatic rehash (0.7 load) */
+/*    Binary file: magic AZLX + version + entries + CRC32              */
 /* ------------------------------------------------------------------ */
 #define LEX_MAGIC 0x415A4C58u   /* "AZLX" */
 #define LEX_VERSION 1u
@@ -1117,8 +1169,8 @@ typedef struct { char *word; char *def; int64_t created; } LexEntry;
 typedef struct { LexEntry *slots; size_t cap,count; bool dirty; size_t rev; } Lexicon;
 static char *const TOMB=(char *)(uintptr_t)1;
 static Lexicon g_lex;
-static char g_lex_path[512]="lexico.azlx"; /* auto-load/save (ou $ABAZITH_LEX) */
-static long g_lex_load_rc=-1;              /* resultado da carga inicial -1=ausente */
+static char g_lex_path[512]="lexicon.azlx"; /* auto-load/save (or $ABAZITH_LEX) */
+static long g_lex_load_rc=-1;              /* initial load result -1=missing */
 
 static uint64_t fnv1a(const char *s){
     uint64_t h=1469598103934665603ull;
@@ -1162,7 +1214,7 @@ static void lex_rehash(Lexicon *L){
 static void lex_put(Lexicon *L,const char *word,const char *def){
     if((L->count+1)*10>L->cap*7) lex_rehash(L);
     LexEntry *e=lex_slot(L,word,true);
-    if(!e) die("léxico cheio");
+    if(!e) die("lexicon full");
     if(e->word&&e->word!=TOMB){
         if(strcmp(e->def,def)!=0){ free(e->def); e->def=xstrdup(def); L->dirty=true; L->rev++; }
         return;
@@ -1204,7 +1256,7 @@ static int lex_save(Lexicon *L,const char *path){
     if(ok) wr_u32(f,crc32(payload.v,payload.n));
     if(ferror(f)) ok=false;
     if(fclose(f)!=0) ok=false;
-    if(!ok){ remove(tmp); free(payload.v); return -1; } /* preserva o original */
+    if(!ok){ remove(tmp); free(payload.v); return -1; } /* preserve the original */
     if(rename(tmp,path)!=0){ remove(tmp); free(payload.v); return -1; }
     free(payload.v);
     L->dirty=false;
@@ -1228,7 +1280,7 @@ static long lex_load(Lexicon *L,const char *path){
     size_t p=8, end=8+pn;
     uint32_t n=(uint32_t)buf[p]|((uint32_t)buf[p+1]<<8)|((uint32_t)buf[p+2]<<16)|((uint32_t)buf[p+3]<<24);
     p+=4;
-    /* carga transacional: valida tudo em T; só então mescla em L */
+    /* transactional load: validate everything into T; then merge into L */
     bool had_entries=L->count>0, was_dirty=L->dirty;
     Lexicon T; lex_init(&T,64);
     char *word=NULL,*def=NULL;
@@ -1255,7 +1307,7 @@ static long lex_load(Lexicon *L,const char *path){
     }
     lex_free(&T);
     free(buf);
-    /* carga em léxico já povoado é uma fusão: precisa ser persistida */
+    /* loading into a populated lexicon is a merge: it must be persisted */
     L->dirty=had_entries||was_dirty;
     return (long)n;
 corrupt:
@@ -1264,8 +1316,8 @@ corrupt:
 }
 
 /* ------------------------------------------------------------------ */
-/* 7. Analisador: histograma, densidade energética, entropia           */
-/*    AzStats é compartilhado pela CLI e pela TUI (mesma matemática).  */
+/* 7. Analyzer: histogram, energy density, entropy                     */
+/*    AzStats is shared by the CLI and the TUI (same math).            */
 /* ------------------------------------------------------------------ */
 typedef struct {
     size_t cnt[N_ELEM];
@@ -1291,19 +1343,19 @@ static void az_stats(const AzWord *w,AzStats *st){
     st->entropy_max=log2((double)N_ELEM);
 }
 static const char *energy_label(double energy){
-    return energy<0.35?"predominância física":
-           energy>0.65?"predominância energética":"equilíbrio";
+    return energy<0.35?"physical predominance":
+           energy>0.65?"energetic predominance":"balance";
 }
 static void analyze(const AzWord *w){
     AzStats st; az_stats(w,&st);
-    if(!st.total){ printf("  (sem glifos para analisar)\n"); return; }
-    printf("  glifos: %zu · densidade energética: %.3f (%s)\n",st.total,st.energy,
+    if(!st.total){ printf("  (no glyphs to analyze)\n"); return; }
+    printf("  glyphs: %zu · energy density: %.3f (%s)\n",st.total,st.energy,
            energy_label(st.energy));
-    printf("  entropia dos elementos: %.3f bits (%.1f%% do máximo)\n",
+    printf("  element entropy: %.3f bits (%.1f%% of maximum)\n",
            st.entropy,100*st.entropy/st.entropy_max);
-    printf("  registros: ");
+    printf("  registers: ");
     for(int r=0;r<5;r++) printf("%s=%zu ",REG_SHORT[r],st.regs[r]);
-    printf("\n  elementos presentes:\n");
+    printf("\n  elements present:\n");
     for(int e=0;e<N_ELEM;e++) if(st.cnt[e]){
         printf("    %-3s ",ELEMENTS[e].name);
         for(size_t k=0;k<st.cnt[e]&&k<40;k++) putchar('#');
@@ -1312,15 +1364,15 @@ static void analyze(const AzWord *w){
 }
 
 /* ------------------------------------------------------------------ */
-/* 8. Jogo e descoberta: quiz determinístico + elemento do dia        */
-/*     A mesma geração alimenta a CLI (`quiz`) e a aba Jogo da TUI.    */
+/* 8. Game and discovery: deterministic quiz + element of the day     */
+/*     The same generator feeds the CLI (`quiz`) and the TUI Game tab. */
 /* ------------------------------------------------------------------ */
 enum { QK_ELEM, QK_REG, QK_ESS, QK_IPA, QK_KINDS };
 typedef struct {
     int kind;          /* QK_*                                */
-    int el, reg;       /* glifo-alvo                          */
-    int opts[4];       /* elementos ou registros candidatos   */
-    int correct;       /* posição correta em opts[0..3]        */
+    int el, reg;       /* target glyph                        */
+    int opts[4];       /* candidate elements or registers     */
+    int correct;       /* correct position in opts[0..3]       */
 } QuizQ;
 
 static uint32_t mix32(uint32_t x){
@@ -1359,10 +1411,10 @@ static void quiz_make(QuizQ *q,uint32_t *seed){
 }
 static const char *quiz_prompt(const QuizQ *q){
     switch(q->kind){
-    case QK_ELEM: return "Que elemento é este glifo?";
-    case QK_REG:  return "Que registro (vogal) é este glifo?";
-    case QK_ESS:  return "Qual elemento tem esta essência?";
-    case QK_IPA:  return "Qual elemento soa assim?";
+    case QK_ELEM: return "Which element is this glyph?";
+    case QK_REG:  return "Which register (vowel) is this glyph?";
+    case QK_ESS:  return "Which element has this essence?";
+    case QK_IPA:  return "Which element sounds like this?";
     }
     return "?";
 }
@@ -1371,7 +1423,7 @@ static const char *quiz_opt_name(const QuizQ *q,int i){
 }
 static bool quiz_check(const QuizQ *q,int choice){ return choice==q->correct; }
 
-/* Elemento do dia: determinístico a partir da data (AAAAMMDD). */
+/* Element of the day: deterministic from the date (YYYYMMDD). */
 static int day_el, day_reg;
 static void day_from_date(int y,int m,int d){
     uint32_t h=mix32((uint32_t)y*10000u+(uint32_t)m*100u+(uint32_t)d);
@@ -1386,14 +1438,14 @@ static void day_today(int *y,int *m,int *d){
 static void day_refresh(void){ int y,m,d; day_today(&y,&m,&d); day_from_date(y,m,d); }
 
 /* ------------------------------------------------------------------ */
-/* 9. CLI / REPL: despacho por tabela de ponteiros de função           */
+/* 9. CLI / REPL: dispatch through a function-pointer table            */
 /* ------------------------------------------------------------------ */
-static const char *MANNER_NAME[6]={"vogal","plosiva","fricativa","africada","nasal","aproximante"};
+static const char *MANNER_NAME[6]={"vowel","plosive","fricative","affricate","nasal","approximant"};
 
 static int cmd_help(int argc,char **argv);
-static int tui_run(void);          /* seção 11 */
-static int repl_loop(void);        /* abaixo */
-static int cmd_day(int argc,char **argv); /* definido após o rasterizador */
+static int tui_run(void);          /* section 11 */
+static int repl_loop(void);        /* below */
+static int cmd_day(int argc,char **argv); /* defined after the rasterizer */
 
 static int cmd_tui(int argc,char **argv){ (void)argc;(void)argv; return tui_run(); }
 static int cmd_repl(int argc,char **argv){ (void)argc;(void)argv; return repl_loop(); }
@@ -1411,59 +1463,59 @@ static void join_args(int argc,char **argv,int from,char *buf,size_t cap){
 static int cmd_version(int argc,char **argv){
     (void)argc;(void)argv;
     printf("ABAZITH ENGINE v%s\n",AZ_VERSION);
-    printf("  núcleo C11 · interface ncursesw · 24 elementos x 5 registros = 120 glifos\n");
-    printf("  léxico: %s (ou $ABAZITH_LEX)\n",g_lex_path);
-    printf("  heurística padrão: %s (ABAZITH_LANG=pt|en)\n",g_lang?"EN":"PT");
-    printf("  implementação local não oficial para estudo · abazith.com\n");
+    printf("  C11 core · ncursesw interface · 24 elements x 5 registers = 120 glyphs\n");
+    printf("  lexicon: %s (or $ABAZITH_LEX)\n",g_lex_path);
+    printf("  default heuristic: %s (ABAZITH_LANG=pt|en)\n",g_lang?"EN":"PT");
+    printf("  non-official local implementation for study · abazith.com\n");
     printf("  F E R M I ∞ H A R T · contact@fermihart.com\n");
     return 0;
 }
 static int cmd_about(int argc,char **argv){
     (void)argc;(void)argv;
-    printf("  ABAZITH ENGINE v%s · núcleo C11 + ncursesw\n",AZ_VERSION);
+    printf("  ABAZITH ENGINE v%s · C11 core + ncursesw\n",AZ_VERSION);
     printf("  ──────────────────────────────────────────────────────\n");
-    printf("  autores (sistema) .... Samuel Alderson e Matt Garrett\n");
+    printf("  authors (system) ..... Samuel Alderson and Matt Garrett\n");
     printf("  site ................. abazith.com\n");
-    printf("  implementação local .. F E R M I ∞ H A R T\n");
-    printf("  contato .............. contact@fermihart.com\n");
+    printf("  local implementation . F E R M I ∞ H A R T\n");
+    printf("  contact .............. contact@fermihart.com\n");
     printf("  github ............... github.com/fermihart\n");
-    printf("  licença .............. BSD-3-Clause (arquivo LICENSE)\n");
+    printf("  license .............. BSD-3-Clause (LICENSE file)\n");
     printf("\n");
-    printf("  Implementação NÃO OFICIAL, para estudo e contemplação.\n");
-    printf("  Glifos, essências e regras de transliteração são heurísticas\n");
-    printf("  locais; os significados oficiais estão em abazith.com.\n");
-    printf("  Créditos completos no arquivo AUTHORS.\n");
+    printf("  NON-OFFICIAL implementation, for study and contemplation.\n");
+    printf("  Essences and transliteration rules are local heuristics;\n");
+    printf("  the official meanings are at abazith.com.\n");
+    printf("  Full credits in the AUTHORS file.\n");
     return 0;
 }
 static int cmd_lang(int argc,char **argv){
     if(argc>1){
         if(!strcmp(argv[1],"pt")) g_lang=0;
         else if(!strcmp(argv[1],"en")) g_lang=1;
-        else { printf("uso: lang pt|en\n"); return 1; }
+        else { printf("usage: lang pt|en\n"); return 1; }
     }
-    printf("heurística de transliteração: %s\n",g_lang?"EN (inglês)":"PT (português)");
+    printf("transliteration heuristic: %s\n",g_lang?"EN (English)":"PT (Portuguese)");
     return 0;
 }
 static int cmd_translate(int argc,char **argv){
-    if(argc<2){ printf("uso: translate <texto>\n"); return 1; }
+    if(argc<2){ printf("usage: translate <text>\n"); return 1; }
     char text[2048]; join_args(argc,argv,1,text,sizeof text);
     AzWord w={0}; az_from_text(text,&w);
-    if(!w.n){ printf("  (nada para transliterar)\n"); aw_free(&w); return 1; }
+    if(!w.n){ printf("  (nothing to transliterate)\n"); aw_free(&w); return 1; }
     char strip[4096]; word_strip(&w,strip,sizeof strip);
     char rd[4096];    word_spell(&w,rd,sizeof rd);
-    printf("  %s\n  leitura: %s\n  %zu glifo(s)\n",strip,rd,w.n);
+    printf("  %s\n  reading: %s\n  %zu glyph(s)\n",strip,rd,w.n);
     aw_free(&w); return 0;
 }
 static int cmd_decode(int argc,char **argv){
-    if(argc<2){ printf("uso: decode <palavra>\n"); return 1; }
+    if(argc<2){ printf("usage: decode <word>\n"); return 1; }
     char text[2048]; join_args(argc,argv,1,text,sizeof text);
     AzWord w={0}; az_from_text(text,&w);
-    if(!w.n){ printf("  (nada para decodificar)\n"); aw_free(&w); return 1; }
-    printf("  #  glifo  elemento  registro                essência (local)\n");
+    if(!w.n){ printf("  (nothing to decode)\n"); aw_free(&w); return 1; }
+    printf("  #  glyph  element   register                essence (local)\n");
     int k=0; char nm[8];
     for(size_t i=0;i<w.n;i++){
         const AzGlyph *g=&w.v[i];
-        if(g->el<0){ printf("  -  | (fronteira de palavra)\n"); continue; }
+        if(g->el<0){ printf("  -  | (word boundary)\n"); continue; }
         glyph_name(g,nm); k++;
         printf("  %02d %-6s %-9s %-23s %s\n",k,nm,ELEMENTS[g->el].name,
                REG_NAME[g->reg],ELEMENTS[g->el].essence);
@@ -1492,43 +1544,43 @@ static int parse_glyph_arg(const char *arg,int *el,int *reg){
     return 0;
 }
 static int cmd_info(int argc,char **argv){
-    if(argc<2){ printf("uso: info <elemento|glifo>   ex.: info R · info RE · info THU\n"); return 1; }
+    if(argc<2){ printf("usage: info <element|glyph>   e.g.: info R · info RE · info THU\n"); return 1; }
     int el,reg;
-    if(!parse_glyph_arg(argv[1],&el,&reg)){ printf("  elemento/glifo desconhecido: %s\n",argv[1]); return 1; }
+    if(!parse_glyph_arg(argv[1],&el,&reg)){ printf("  unknown element/glyph: %s\n",argv[1]); return 1; }
     const Element *e=&ELEMENTS[el];
-    printf("  elemento %s · som /%s/ · %s %s\n",e->name,e->ipa,
-           MANNER_NAME[e->manner],e->voiced?"sonora":"surda");
-    printf("  essência: %s\n",e->essence);
-    printf("  os cinco registros (do físico ao energético):\n");
+    printf("  element %s · sound /%s/ · %s %s\n",e->name,e->ipa,
+           MANNER_NAME[e->manner],e->voiced?"voiced":"voiceless");
+    printf("  essence: %s\n",e->essence);
+    printf("  the five registers (from physical to energetic):\n");
     for(int r=0;r<5;r++){
         AzGlyph g={el,r}; char nm[8]; glyph_name(&g,nm);
-        printf("    %-4s %-23s%s\n",nm,REG_NAME[r],(r==reg)?"  <- pedido":"");
+        printf("    %-4s %-23s%s\n",nm,REG_NAME[r],(r==reg)?"  <- requested":"");
     }
     if(el==EL_R||el==EL_O)
-        printf("  nota: consoante fechada + O (ex.: RO) fica fora do espectro:\n"
-               "        carrega o físico E o energético ao mesmo tempo (lição R)\n");
+        printf("  note: closed consonant + O (e.g. RO) sits outside the spectrum:\n"
+               "        it carries the physical AND the energetic at once (R lesson)\n");
     return 0;
 }
 static int cmd_analyze(int argc,char **argv){
-    if(argc<2){ printf("uso: analyze <texto>\n"); return 1; }
+    if(argc<2){ printf("usage: analyze <text>\n"); return 1; }
     char text[2048]; join_args(argc,argv,1,text,sizeof text);
     AzWord w={0}; az_from_text(text,&w);
     analyze(&w); aw_free(&w); return 0;
 }
 static int cmd_create(int argc,char **argv){
-    if(argc<2){ printf("uso: create <palavra> [definição]\n"); return 1; }
+    if(argc<2){ printf("usage: create <word> [definition]\n"); return 1; }
     AzWord w={0}; az_from_text(argv[1],&w);
-    if(!w.n){ printf("  palavra sem sons representáveis\n"); aw_free(&w); return 1; }
+    if(!w.n){ printf("  word has no representable sounds\n"); aw_free(&w); return 1; }
     char def[1024]; join_args(argc,argv,2,def,sizeof def);
-    if(!def[0]) snprintf(def,sizeof def,"(sem definição)");
+    if(!def[0]) snprintf(def,sizeof def,"(no definition)");
     lex_put(&g_lex,argv[1],def);
     char strip[4096]; word_strip(&w,strip,sizeof strip);
-    printf("  %s\n  salva no léxico: \"%s\" = %s\n",strip,argv[1],def);
+    printf("  %s\n  saved to lexicon: \"%s\" = %s\n",strip,argv[1],def);
     aw_free(&w); return 0;
 }
 static int cmd_words(int argc,char **argv){
     (void)argc;(void)argv;
-    printf("  léxico: %zu palavra(s)%s\n",g_lex.count,g_lex.dirty?" (alterações não salvas)":"");
+    printf("  lexicon: %zu word(s)%s\n",g_lex.count,g_lex.dirty?" (unsaved changes)":"");
     LexEntry **v=xmalloc((g_lex.count?g_lex.count:1)*sizeof *v);
     size_t k=0;
     for(size_t i=0;i<g_lex.cap;i++){
@@ -1547,68 +1599,68 @@ static int cmd_words(int argc,char **argv){
     return 0;
 }
 static int cmd_find(int argc,char **argv){
-    if(argc<2){ printf("uso: find <palavra>\n"); return 1; }
+    if(argc<2){ printf("usage: find <word>\n"); return 1; }
     LexEntry *e=lex_get(&g_lex,argv[1]);
-    if(!e){ printf("  não encontrada: %s\n",argv[1]); return 1; }
+    if(!e){ printf("  not found: %s\n",argv[1]); return 1; }
     printf("  %s = %s\n",e->word,e->def);
     AzWord w={0}; az_from_text(e->word,&w);
     char strip[4096]; word_strip(&w,strip,sizeof strip);
     printf("  %s\n",strip); aw_free(&w); return 0;
 }
 static int cmd_forget(int argc,char **argv){
-    if(argc<2){ printf("uso: forget <palavra>\n"); return 1; }
-    printf(lex_del(&g_lex,argv[1])?"  removida\n":"  não encontrada\n");
+    if(argc<2){ printf("usage: forget <word>\n"); return 1; }
+    printf(lex_del(&g_lex,argv[1])?"  removed\n":"  not found\n");
     return 0;
 }
 static int cmd_save(int argc,char **argv){
     const char *path=(argc>1)?argv[1]:g_lex_path;
-    if(lex_save(&g_lex,path)){ printf("  falha ao salvar %s\n",path); return 1; }
-    printf("  léxico salvo (%zu palavras) em %s\n",g_lex.count,path); return 0;
+    if(lex_save(&g_lex,path)){ printf("  failed to save %s\n",path); return 1; }
+    printf("  lexicon saved (%zu words) to %s\n",g_lex.count,path); return 0;
 }
 static int cmd_load(int argc,char **argv){
     const char *path=(argc>1)?argv[1]:g_lex_path;
     long r=lex_load(&g_lex,path);
-    if(r<0){ printf("  falha ao carregar (código %ld: arquivo inválido/corrompido?)\n",r); return 1; }
-    printf("  %ld palavra(s) carregadas de %s\n",r,path); return 0;
+    if(r<0){ printf("  failed to load (code %ld: invalid/corrupted file?)\n",r); return 1; }
+    printf("  %ld word(s) loaded from %s\n",r,path); return 0;
 }
 static int cmd_svg(int argc,char **argv){
-    if(argc<3){ printf("uso: svg word <texto> <arquivo.svg> | svg grid <arquivo> | svg wheel <arquivo>\n"); return 1; }
+    if(argc<3){ printf("usage: svg word <text> <file.svg> | svg grid <file> | svg wheel <file>\n"); return 1; }
     if(!strcmp(argv[1],"grid")){
-        if(svg_grid_file(argv[2])){ printf("  falha ao abrir arquivo\n"); return 1; }
-        printf("  grade dos 120 glifos -> %s\n",argv[2]); return 0;
+        if(svg_grid_file(argv[2])){ printf("  failed to open file\n"); return 1; }
+        printf("  120-glyph grid -> %s\n",argv[2]); return 0;
     }
     if(!strcmp(argv[1],"wheel")){
-        if(svg_wheel_file(argv[2])){ printf("  falha ao abrir arquivo\n"); return 1; }
-        printf("  roda dos 24 sons -> %s\n",argv[2]); return 0;
+        if(svg_wheel_file(argv[2])){ printf("  failed to open file\n"); return 1; }
+        printf("  wheel of 24 sounds -> %s\n",argv[2]); return 0;
     }
     if(!strcmp(argv[1],"word")){
-        if(argc<4){ printf("uso: svg word <texto> <arquivo.svg>\n"); return 1; }
+        if(argc<4){ printf("usage: svg word <text> <file.svg>\n"); return 1; }
         AzWord w={0}; az_from_text(argv[2],&w);
-        if(!w.n){ printf("  nada para desenhar\n"); aw_free(&w); return 1; }
+        if(!w.n){ printf("  nothing to draw\n"); aw_free(&w); return 1; }
         char title[2200]; snprintf(title,sizeof title,"ABAZITH · %s",argv[2]);
         int r=svg_word_file(&w,argv[3],title);
         aw_free(&w);
-        if(r){ printf("  falha ao abrir arquivo\n"); return 1; }
-        printf("  palavra em glifos -> %s\n",argv[3]); return 0;
+        if(r){ printf("  failed to open file\n"); return 1; }
+        printf("  word in glyphs -> %s\n",argv[3]); return 0;
     }
-    printf("  subcomando svg desconhecido: %s\n",argv[1]); return 1;
+    printf("  unknown svg subcommand: %s\n",argv[1]); return 1;
 }
 static int cmd_wav(int argc,char **argv){
-    if(argc<3){ printf("uso: wav <texto> <arquivo.wav>\n"); return 1; }
+    if(argc<3){ printf("usage: wav <text> <file.wav>\n"); return 1; }
     AzWord w={0}; az_from_text(argv[1],&w);
-    if(!w.n){ printf("  nada para sintetizar\n"); aw_free(&w); return 1; }
+    if(!w.n){ printf("  nothing to synthesize\n"); aw_free(&w); return 1; }
     FVec out={0};
     for(size_t i=0;i<w.n;i++){
         if(w.v[i].el<0){ for(int k=0;k<(int)(0.08*FS);k++) fv_push(&out,0); continue; }
         synth_glyph(&out,w.v[i].el,w.v[i].reg);
     }
     int r=wav_write(argv[2],&out);
-    if(!r) printf("  áudio: %.2f s · %zu amostras -> %s\n",(double)out.n/FS,out.n,argv[2]);
-    else printf("  falha ao abrir arquivo\n");
+    if(!r) printf("  audio: %.2f s · %zu samples -> %s\n",(double)out.n/FS,out.n,argv[2]);
+    else printf("  failed to open file\n");
     free(out.v); aw_free(&w); return r?1:0;
 }
 static int cmd_spell(int argc,char **argv){
-    if(argc<2){ printf("uso: spell <texto>\n"); return 1; }
+    if(argc<2){ printf("usage: spell <text>\n"); return 1; }
     char text[2048]; join_args(argc,argv,1,text,sizeof text);
     AzWord w={0}; az_from_text(text,&w);
     char rd[4096]; word_spell(&w,rd,sizeof rd);
@@ -1623,7 +1675,7 @@ static int cmd_quiz(int argc,char **argv){
     }
     if(rounds<1) rounds=1;
     if(rounds>200) rounds=200;
-    printf("  QUIZ ABAZITH · %d rodada(s) · responda 1..4 (q sai)\n",rounds);
+    printf("  ABAZITH QUIZ · %d round(s) · answer 1..4 (q quits)\n",rounds);
     int score=0,streak=0,best=0,played=0;
     char line[128];
     for(int r=0;r<rounds;r++){
@@ -1631,16 +1683,16 @@ static int cmd_quiz(int argc,char **argv){
         printf("\n  [%d/%d] %s\n",r+1,rounds,quiz_prompt(&q));
         if(q.kind==QK_ELEM||q.kind==QK_REG){
             AzGlyph g={q.el,q.reg}; char nm[8]; glyph_name(&g,nm);
-            printf("    glifo: %s\n",nm);
+            printf("    glyph: %s\n",nm);
         } else if(q.kind==QK_ESS) printf("    \"%s\"\n",ELEMENTS[q.el].essence);
         else printf("    /%s/\n",ELEMENTS[q.el].ipa);
         for(int i=0;i<4;i++) printf("    %d) %s\n",i+1,quiz_opt_name(&q,i));
         for(;;){
-            printf("  resposta> "); fflush(stdout);
+            printf("  answer> "); fflush(stdout);
             if(!fgets(line,sizeof line,stdin)){ r=rounds; break; }
             if(line[0]=='q'||line[0]=='Q'){ r=rounds; break; }
             int a=atoi(line)-1;
-            if(a<0||a>3){ printf("  resposta inválida (1..4)\n"); continue; }
+            if(a<0||a>3){ printf("  invalid answer (1..4)\n"); continue; }
             played++;
             if(quiz_check(&q,a)){
                 score++; streak++; if(streak>best) best=streak;
@@ -1648,7 +1700,7 @@ static int cmd_quiz(int argc,char **argv){
                 else printf("  ✓ %s\n",ELEMENTS[q.el].essence);
             } else {
                 streak=0;
-                printf("  ✗ era %s",quiz_opt_name(&q,q.correct));
+                printf("  ✗ it was %s",quiz_opt_name(&q,q.correct));
                 if(q.kind==QK_REG) printf(" (%s)",REG_NAME[q.reg]);
                 else printf(" (%s)",ELEMENTS[q.el].essence);
                 printf("\n");
@@ -1656,13 +1708,13 @@ static int cmd_quiz(int argc,char **argv){
             break;
         }
     }
-    printf("\n  pontuação: %d/%d · melhor sequência: %d\n",score,played,best);
+    printf("\n  score: %d/%d · best streak: %d\n",score,played,best);
     return 0;
 }
 static int cmd_html(int argc,char **argv){
     const char *path=argc>1?argv[1]:"abazith.html";
-    if(html_file(path)){ printf("  falha ao escrever %s\n",path); return 1; }
-    printf("  playground interativo -> %s (abra no navegador)\n",path);
+    if(html_file(path)){ printf("  failed to write %s\n",path); return 1; }
+    printf("  interactive playground -> %s (open it in a browser)\n",path);
     return 0;
 }
 static double now_sec(void){
@@ -1672,18 +1724,18 @@ static double now_sec(void){
 static int cmd_bench(int argc,char **argv){
     (void)argc;(void)argv;
     printf("  ABAZITH ENGINE v%s · benchmark\n",AZ_VERSION);
-    const char *corpus="ABAZITH E UM SISTEMA DE SONS REALIDADE CORACAO CHAVE QUEIJO";
+    const char *corpus="ABAZITH IS A SYSTEM OF SOUNDS REALITY HEART KEY CHEESE WINDOW";
     double t0=now_sec(); size_t gl=0;
     for(int it=0;it<4000;it++){ AzWord w={0}; az_from_text(corpus,&w); gl+=w.n; aw_free(&w); }
     double t1=now_sec();
-    printf("    G2P         : %zu glifos em %.3f s = %.0f glifos/s\n",
+    printf("    G2P         : %zu glyphs in %.3f s = %.0f glyphs/s\n",
            gl,t1-t0,(double)gl/(t1-t0));
     Lexicon L; lex_init(&L,64); char key[32];
     t0=now_sec();
     for(int it=0;it<50000;it++){ snprintf(key,sizeof key,"B%05d",it); lex_put(&L,key,"x"); }
     for(int it=0;it<50000;it++){ snprintf(key,sizeof key,"B%05d",it); (void)lex_get(&L,key); }
     t1=now_sec();
-    printf("    léxico      : 100000 ops em %.3f s = %.0f ops/s (%zu chaves)\n",
+    printf("    lexicon     : 100000 ops in %.3f s = %.0f ops/s (%zu keys)\n",
            t1-t0,100000.0/(t1-t0),L.count);
     lex_free(&L);
     t0=now_sec(); size_t smp=0;
@@ -1691,30 +1743,30 @@ static int cmd_bench(int argc,char **argv){
         for(int e=0;e<N_ELEM;e++) synth_glyph(&v,e,e%5);
         smp+=v.n; free(v.v); }
     t1=now_sec();
-    printf("    DSP         : %.1f M amostras em %.3f s = %.2f M amostras/s\n",
+    printf("    DSP         : %.1f M samples in %.3f s = %.2f M samples/s\n",
            (double)smp/1e6,t1-t0,(double)smp/1e6/(t1-t0));
     const char *td=getenv("TMPDIR"); if(!td||!*td) td="/tmp";
     char tmp[512]; snprintf(tmp,sizeof tmp,"%s/abazith_bench_%ld.svg",td,(long)getpid());
     t0=now_sec();
     for(int it=0;it<60;it++) svg_grid_file(tmp);
     t1=now_sec();
-    printf("    SVG grade   : 60 arquivos em %.3f s = %.1f arquivos/s\n",t1-t0,60.0/(t1-t0));
+    printf("    SVG grid    : 60 files in %.3f s = %.1f files/s\n",t1-t0,60.0/(t1-t0));
     remove(tmp);
     return 0;
 }
 static int cmd_quit(int argc,char **argv){ (void)argc;(void)argv; return 99; }
 
 /* ------------------------------------------------------------------ */
-/* 10. Autoteste                                                        */
+/* 10. Selftest                                                         */
 /* ------------------------------------------------------------------ */
 static int st_run=0,st_fail=0;
 #define CHECK(c,msg) do{ st_run++; if(c){printf("  ok    %s\n",msg);} \
-                         else {st_fail++;printf("  FALHA %s\n",msg);} }while(0)
+                         else {st_fail++;printf("  FAIL  %s\n",msg);} }while(0)
 static bool strip_is(const char *text,const char *want){
     AzWord w={0}; az_from_text(text,&w);
     char buf[512]; word_strip(&w,buf,sizeof buf);
     bool ok=!strcmp(buf,want);
-    if(!ok) printf("      obtido '%s', esperado '%s'\n",buf,want);
+    if(!ok) printf("      got '%s', expected '%s'\n",buf,want);
     aw_free(&w); return ok;
 }
 static long file_size(const char *p){
@@ -1729,47 +1781,47 @@ static int count_substr(const char *hay,const char *needle){
 static int cmd_selftest(int argc,char **argv){
     (void)argc;(void)argv;
     int saved_lang=g_lang;
-    printf("== ABAZITH ENGINE v%s · autoteste ==\n",AZ_VERSION);
+    printf("== ABAZITH ENGINE v%s · selftest ==\n",AZ_VERSION);
     char fold[64]; fold_utf8("Coração — ção!",fold,sizeof fold);
-    CHECK(!strcmp(fold,"CORASSAO SSAO"),"dobramento UTF-8/acentos (ç -> SS)");
+    CHECK(!strcmp(fold,"CORASSAO SSAO"),"UTF-8/accent folding (ç -> SS)");
     g_lang=0;
-    CHECK(strip_is("CASA","[KA] [ZA]"),"G2P PT: S intervocálico -> Z (CASA)");
-    CHECK(strip_is("CAÇA","[KA] [SA]"),"G2P PT: ç -> S sem virar Z (CAÇA)");
+    CHECK(strip_is("CASA","[KA] [ZA]"),"G2P PT: intervocalic S -> Z (CASA)");
+    CHECK(strip_is("CAÇA","[KA] [SA]"),"G2P PT: ç -> S without becoming Z (CAÇA)");
     CHECK(strip_is("CORAÇÃO","[K] [O] [RA] [SA] [O]"),"G2P PT: Ç + ão (CORAÇÃO)");
-    CHECK(strip_is("RITMO","[RI] [T] [M] [O]"),"G2P PT: RITMO (clusters + regra O)");
+    CHECK(strip_is("RITMO","[RI] [T] [M] [O]"),"G2P PT: RITMO (clusters + O rule)");
     CHECK(strip_is("CHAVE","[SHA] [VE]"),"G2P PT: CHAVE (CH->SH)");
     CHECK(strip_is("ABACAXI","[AA] [BA] [KA] [SHI]"),"G2P PT: ABACAXI");
     CHECK(strip_is("QUEIJO","[KE] [I] [J] [O]"),"G2P PT: QUEIJO (QU + O)");
-    CHECK(strip_is("TEXTO","[TE] [S] [T] [O]"),"G2P PT: X antes de consoante -> S (TEXTO)");
-    CHECK(strip_is("EXAME","[EE] [ZA] [ME]"),"G2P PT: X após E inicial -> Z (EXAME)");
+    CHECK(strip_is("TEXTO","[TE] [S] [T] [O]"),"G2P PT: X before consonant -> S (TEXTO)");
+    CHECK(strip_is("EXAME","[EE] [ZA] [ME]"),"G2P PT: X after initial E -> Z (EXAME)");
     CHECK(strip_is("XICARA","[SHI] [KA] [RA]"),"G2P PT: X inicial -> SH (XICARA)");
     CHECK(strip_is("TCHAU","[CHA] [WU]"),"G2P PT: TCH -> CH (TCHAU)");
     CHECK(strip_is("FILHO","[FI] [L] [Y] [O]"),"G2P PT: LH -> L + Y (FILHO)");
     AzWord sw={0}; char rd[256];
     az_from_text("CASA",&sw); word_spell(&sw,rd,sizeof rd);
-    CHECK(!strcmp(rd,"ka za"),"leitura fonética: CASA -> ka za");
+    CHECK(!strcmp(rd,"ka za"),"phonetic reading: CASA -> ka za");
     aw_free(&sw);
     g_lang=1;
-    CHECK(strip_is("THE","[THE]"),"G2P EN: THE (elemento TH)");
+    CHECK(strip_is("THE","[THE]"),"G2P EN: THE (element TH)");
     CHECK(strip_is("CHURCH","[CHU] [R] [CH]"),"G2P EN: CHURCH");
-    CHECK(strip_is("MAKE","[MA] [K]"),"G2P EN: magic E mudo (MAKE)");
-    CHECK(strip_is("NIGHT","[NI] [T]"),"G2P EN: GH mudo após vogal (NIGHT)");
+    CHECK(strip_is("MAKE","[MA] [K]"),"G2P EN: silent magic E (MAKE)");
+    CHECK(strip_is("NIGHT","[NI] [T]"),"G2P EN: GH silent after vowel (NIGHT)");
     CHECK(strip_is("BRIDGE","[B] [RI] [J]"),"G2P EN: DGE -> J (BRIDGE)");
     CHECK(strip_is("SEE","[S] [I]"),"G2P EN: EE -> I (SEE)");
     CHECK(strip_is("QUICK","[K] [WI] [K]"),"G2P EN: QU -> K + W (QUICK)");
     CHECK(strip_is("BOX","[B] [O] [K] [S]"),"G2P EN: X -> K + S (BOX)");
     az_from_text("THU",&sw); word_spell(&sw,rd,sizeof rd);
-    CHECK(!strcmp(rd,"thu"),"leitura fonética: THU -> thu");
+    CHECK(!strcmp(rd,"thu"),"phonetic reading: THU -> thu");
     aw_free(&sw);
     g_lang=saved_lang;
     AzGlyph g={EL_AE,REG_GERAL}; char nm[8]; glyph_name(&g,nm);
-    CHECK(!strcmp(nm,"AE"),"nome do glifo AE geral");
+    CHECK(!strcmp(nm,"AE"),"AE general glyph name");
     g.reg=REG_A; glyph_name(&g,nm);
-    CHECK(!strcmp(nm,"AA"),"nome do glifo AE físico = AA");
+    CHECK(!strcmp(nm,"AA"),"AE physical glyph name = AA");
     g.reg=REG_I; glyph_name(&g,nm);
     int pel,preg;
     CHECK(!strcmp(nm,"II")&&parse_glyph_arg("II",&pel,&preg)&&pel==EL_AE&&preg==REG_I,
-          "glifo AE encarnado = II (nome + parser)");
+          "AE embodied glyph = II (name + parser)");
     bool rt=true;
     for(int el=0;el<N_ELEM;el++) for(int reg=0;reg<5;reg++){
         AzGlyph gg={el,reg}; char n[8]; glyph_name(&gg,n);
@@ -1777,23 +1829,23 @@ static int cmd_selftest(int argc,char **argv){
         if(!parse_glyph_arg(n,&pe,&pr)){ rt=false; continue; }
         int want=(reg==REG_GERAL)?-1:reg;
         if(pe!=el||pr!=want){
-            /* colisão conhecida: I+REG_I também se escreve II (= AE encarnado) */
+            /* known collision: I+REG_I is also written II (= AE embodied) */
             if(!(el==EL_I&&reg==REG_I&&pe==EL_AE&&pr==REG_I)) rt=false;
         }
     }
-    CHECK(rt,"nomes dos 120 glifos fazem round-trip pelo parser");
-    CHECK(crc32("123456789",9)==0xCBF43926u,"CRC32 vetor de referência");
+    CHECK(rt,"the 120 glyph names round-trip through the parser");
+    CHECK(crc32("123456789",9)==0xCBF43926u,"CRC32 reference vector");
     Lexicon T; lex_init(&T,16);
     char key[32]; bool ok=true;
     for(int i=0;i<2000;i++){ snprintf(key,sizeof key,"K%04d",i); lex_put(&T,key,"x"); }
     for(int i=0;i<2000;i++){ snprintf(key,sizeof key,"K%04d",i); if(!lex_get(&T,key)) ok=false; }
-    CHECK(ok&&T.count==2000&&T.dirty,"hash: 2000 inserções + rehash + busca");
+    CHECK(ok&&T.count==2000&&T.dirty,"hash: 2000 inserts + rehash + lookup");
     for(int i=0;i<2000;i+=2){ snprintf(key,sizeof key,"K%04d",i); lex_del(&T,key); }
     ok=T.count==1000;
     for(int i=1;i<2000;i+=2){ snprintf(key,sizeof key,"K%04d",i); if(!lex_get(&T,key)) ok=false; }
-    CHECK(ok,"hash: 1000 remoções com lápides");
+    CHECK(ok,"hash: 1000 deletions with tombstones");
     size_t rv=T.rev; lex_put(&T,"K0000","mudou");
-    CHECK(T.rev>rv,"léxico: revisão invalida o retrato da TUI");
+    CHECK(T.rev>rv,"lexicon: revision invalidates the TUI snapshot");
     lex_free(&T);
     const char *td=getenv("TMPDIR");
     if(!td||!*td) td="/tmp";
@@ -1807,60 +1859,60 @@ static int cmd_selftest(int argc,char **argv){
     snprintf(f_html,sizeof f_html,"%s/abazith_selftest_%ld.html",td,(long)getpid());
     snprintf(f_mut,sizeof f_mut,"%s/abazith_selftest_%ld_mut.azlx",td,(long)getpid());
     Lexicon A,B; lex_init(&A,16); lex_init(&B,16);
-    lex_put(&A,"LUZ","radiação que chega à superfície");
-    lex_put(&A,"SOM","o campo que se espraia");
-    CHECK(lex_save(&A,f_lex)==0&&!A.dirty,"léxico: salvar atômico + dirty limpo");
-    CHECK(lex_load(&B,f_lex)==2&&!B.dirty,"léxico: carregar + CRC + dirty limpo");
-    LexEntry *e=lex_get(&B,"LUZ");
-    CHECK(e&&!strcmp(e->def,"radiação que chega à superfície"),"léxico: integridade pós-carga");
-    Lexicon C; lex_init(&C,16); lex_put(&C,"VELHO","x");
+    lex_put(&A,"LIGHT","radiation that reaches the surface");
+    lex_put(&A,"SOUND","the field that spreads");
+    CHECK(lex_save(&A,f_lex)==0&&!A.dirty,"lexicon: atomic save + dirty cleared");
+    CHECK(lex_load(&B,f_lex)==2&&!B.dirty,"lexicon: load + CRC + dirty cleared");
+    LexEntry *e=lex_get(&B,"LIGHT");
+    CHECK(e&&!strcmp(e->def,"radiation that reaches the surface"),"lexicon: integrity after load");
+    Lexicon C; lex_init(&C,16); lex_put(&C,"OLD","x");
     CHECK(lex_load(&C,f_lex)==2&&C.count==3&&C.dirty,
-          "léxico: fusão em léxico povoado preserva dirty");
+          "lexicon: merge into populated lexicon preserves dirty");
     lex_free(&A); lex_free(&B); lex_free(&C);
-    AzWord w={0}; az_from_text("REALIDADE",&w);
+    AzWord w={0}; az_from_text("REALITY",&w);
     AzStats st; az_stats(&w,&st);
     size_t rsum=0; for(int r=0;r<5;r++) rsum+=st.regs[r];
     CHECK(st.total>0&&rsum==st.total&&st.entropy_max>0&&st.energy>=0&&st.energy<=1
-          &&st.entropy<=st.entropy_max+1e-9,"análise: estatísticas compartilhadas e no intervalo");
+          &&st.entropy<=st.entropy_max+1e-9,"analysis: shared statistics within range");
     FVec fv={0};
     for(size_t i=0;i<w.n;i++) if(w.v[i].el>=0) synth_glyph(&fv,w.v[i].el,w.v[i].reg);
     bool loud=false;
     for(size_t i=0;i<fv.n;i++) if(fabs(fv.v[i])>0.01) loud=true;
-    CHECK(loud,"DSP: sinal sintetizado não silencioso");
+    CHECK(loud,"DSP: synthesized signal is not silent");
     CHECK(wav_write(f_wav,&fv)==0&&file_size(f_wav)==44+(long)fv.n*2,
-          "DSP: WAV gerado com tamanho coerente");
+          "DSP: WAV written with consistent size");
     FILE *f=fopen(f_wav,"rb");
     char magic[5]={0}; if(f){ if(fread(magic,1,4,f)!=4) magic[0]=0; fclose(f); }
-    CHECK(!strcmp(magic,"RIFF"),"DSP: cabeçalho RIFF");
+    CHECK(!strcmp(magic,"RIFF"),"DSP: RIFF header");
     remove(f_wav);
-    CHECK(svg_word_file(&w,f_svg,"teste")==0&&file_size(f_svg)>500,"SVG: palavra");
-    CHECK(svg_grid_file(f_grid)==0&&file_size(f_grid)>5000,"SVG: grade 120 glifos");
-    CHECK(svg_wheel_file(f_wheel)==0&&file_size(f_wheel)>5000,"SVG: roda 24 sons");
+    CHECK(svg_word_file(&w,f_svg,"test")==0&&file_size(f_svg)>500,"SVG: word");
+    CHECK(svg_grid_file(f_grid)==0&&file_size(f_grid)>5000,"SVG: 120-glyph grid");
+    CHECK(svg_wheel_file(f_wheel)==0&&file_size(f_wheel)>5000,"SVG: wheel of 24 sounds");
     FILE *xf=fopen(f_esc,"w");
     bool escok=false;
     if(xf){ svg_open(xf,100,50); svg_text(xf,50,25,10,COL_INK,"A&B<C>"); svg_close(xf); fclose(xf); }
     FILE *rf=fopen(f_esc,"rb");
     if(rf){ char eb[512]={0}; size_t en=fread(eb,1,sizeof eb-1,rf); eb[en]=0; fclose(rf);
             escok=strstr(eb,"&amp;")&&strstr(eb,"&lt;")&&strstr(eb,"&gt;"); }
-    CHECK(escok,"SVG: escape XML de títulos");
-    /* elemento do dia: determinístico e cobre toda a roda */
+    CHECK(escok,"SVG: XML escaping of titles");
+    /* element of the day: deterministic and covers the whole wheel */
     day_from_date(2026,12,7);
     int de=day_el,dr=day_reg;
     day_from_date(2026,12,7);
     CHECK(de==day_el&&dr==day_reg&&de>=0&&de<N_ELEM&&dr>=0&&dr<5,
-          "dia: determinístico e dentro do intervalo");
+          "day: deterministic and within range");
     int seen[24]={0}, combos[24][5]={{0}}, nseen=0, ncomb=0;
     for(int n=0;n<1200;n++){
         day_from_date(2000+n/12,1+n%12,1+n%28);
         if(!seen[day_el]){ seen[day_el]=1; nseen++; }
         if(!combos[day_el][day_reg]){ combos[day_el][day_reg]=1; ncomb++; }
     }
-    CHECK(nseen==N_ELEM&&ncomb==N_ELEM*5,"dia: 1200 datas cobrem os 120 glifos");
-    /* quiz: determinístico, opções únicas e resposta correta sempre presente */
+    CHECK(nseen==N_ELEM&&ncomb==N_ELEM*5,"day: 1200 dates cover all 120 glyphs");
+    /* quiz: deterministic, unique options and the correct answer always present */
     uint32_t sa=777,sb=777; QuizQ qa,qb;
     quiz_make(&qa,&sa); quiz_make(&qb,&sb);
     CHECK(qa.kind==qb.kind&&qa.el==qb.el&&qa.reg==qb.reg&&qa.correct==qb.correct
-          &&!memcmp(qa.opts,qb.opts,sizeof qa.opts),"quiz: geração determinística por semente");
+          &&!memcmp(qa.opts,qb.opts,sizeof qa.opts),"quiz: deterministic generation from a seed");
     uint32_t s=99; bool okq=true; int kk[4]={0};
     for(int k=0;k<500;k++){
         QuizQ q; quiz_make(&q,&s);
@@ -1875,9 +1927,9 @@ static int cmd_selftest(int argc,char **argv){
             else if(v<0||v>=N_ELEM) okq=false;
         }
     }
-    CHECK(okq&&kk[0]&&kk[1]&&kk[2]&&kk[3],"quiz: 500 perguntas válidas nos 4 modos");
-    /* playground HTML: símbolos, roda, grade e JS embutidos */
-    CHECK(html_file(f_html)==0&&file_size(f_html)>50000,"HTML: playground gerado");
+    CHECK(okq&&kk[0]&&kk[1]&&kk[2]&&kk[3],"quiz: 500 valid questions across the 4 modes");
+    /* HTML playground: symbols, wheel, grid and embedded JS */
+    CHECK(html_file(f_html)==0&&file_size(f_html)>50000,"HTML: playground generated");
     FILE *hf=fopen(f_html,"rb");
     bool hok=false;
     if(hf){
@@ -1893,9 +1945,9 @@ static int cmd_selftest(int argc,char **argv){
         }
         free(hb); fclose(hf);
     }
-    CHECK(hok,"HTML: 120 símbolos + roda + grade + JS embutido");
+    CHECK(hok,"HTML: 120 symbols + wheel + grid + embedded JS");
     remove(f_html);
-    /* corrupção do léxico: nunca derruba e nunca deixa estado parcial */
+    /* lexicon corruption: never crashes and never leaves partial state */
     long fsz=file_size(f_lex);
     bool robust=(fsz>20);
     char *fdata=xmalloc((size_t)(fsz>0?fsz:1));
@@ -1914,7 +1966,7 @@ static int cmd_selftest(int argc,char **argv){
         FILE *mf=fopen(f_mut,"wb");
         if(!mf||fwrite(mut,1,(size_t)fsz,mf)!=(size_t)fsz) robust=false;
         if(mf) fclose(mf);
-        Lexicon M; lex_init(&M,8); lex_put(&M,"ANCORA","x");
+        Lexicon M; lex_init(&M,8); lex_put(&M,"ANCHOR","x");
         long r=lex_load(&M,f_mut);
         if(r>=0){
             size_t cnt=0;
@@ -1923,21 +1975,21 @@ static int cmd_selftest(int argc,char **argv){
                 if(x->word&&x->word!=TOMB){ cnt++; if(!x->def) robust=false; }
             }
             if(cnt!=M.count) robust=false;
-        } else if(M.count!=1||!lex_get(&M,"ANCORA")) robust=false;
+        } else if(M.count!=1||!lex_get(&M,"ANCHOR")) robust=false;
         lex_free(&M);
         free(mut);
     }
     remove(f_mut);
-    CHECK(robust,"léxico: 60 arquivos corrompidos (CRC refeito) sem queda nem estado parcial");
+    CHECK(robust,"lexicon: 60 corrupted files (CRC recomputed) with no crash or partial state");
     char *zmut=xmalloc((size_t)fsz);
     memcpy(zmut,fdata,(size_t)fsz); zmut[8]^=1;
     FILE *zf=fopen(f_mut,"wb"); if(zf){ fwrite(zmut,1,(size_t)fsz,zf); fclose(zf); }
     Lexicon Z; lex_init(&Z,8); lex_put(&Z,"X","y");
     long zr=(fsz>0)?lex_load(&Z,f_mut):-99;
-    CHECK(zr==-4&&Z.count==1&&lex_get(&Z,"X"),"léxico: CRC inválido rejeitado sem tocar no léxico");
+    CHECK(zr==-4&&Z.count==1&&lex_get(&Z,"X"),"lexicon: invalid CRC rejected without touching the lexicon");
     lex_free(&Z); free(zmut); free(fdata);
     remove(f_lex); remove(f_svg); remove(f_grid); remove(f_wheel); remove(f_esc);
-    /* fuzz determinístico do pipeline de texto */
+    /* deterministic fuzz of the text pipeline */
     uint32_t fs=mix32(424242);
     bool fok=true;
     static const char *alphabet="ABCEGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,!?-;:";
@@ -1962,57 +2014,57 @@ static int cmd_selftest(int argc,char **argv){
         if(fw.n&&(!fstrip[0]||!fspell[0])) fok=false;
         aw_free(&fw);
     }
-    CHECK(fok,"fuzz: 1500 entradas aleatórias (UTF-8 incluso) sem invariantes quebradas");
+    CHECK(fok,"fuzz: 1500 random inputs (UTF-8 included) with no broken invariants");
     free(fv.v); aw_free(&w);
-    printf("== %d testes, %d falha(s) ==\n",st_run,st_fail);
+    printf("== %d tests, %d failure(s) ==\n",st_run,st_fail);
     return st_fail?1:0;
 }
 
-/* --- tabela de comandos --- */
+/* --- command table --- */
 typedef struct { const char *name; int (*fn)(int,char**); const char *usage; } Command;
 static const Command COMMANDS[]={
- {"help",     cmd_help,     "help                              esta ajuda"},
- {"version",  cmd_version,  "version                           versão e modos"},
- {"about",    cmd_about,    "about                             autor, contato, licença e créditos"},
- {"tui",      cmd_tui,      "tui                               abre a interface ncurses"},
- {"repl",     cmd_repl,     "repl                              abre o REPL de texto"},
- {"lang",     cmd_lang,     "lang pt|en                        heurística de idioma"},
- {"translate",cmd_translate,"translate <texto>                 texto -> glifos"},
- {"decode",   cmd_decode,   "decode <palavra>                  glifos + registros + essências"},
- {"info",     cmd_info,     "info <elemento|glifo>             detalhes (ex.: R, RE, THU)"},
- {"analyze",  cmd_analyze,  "analyze <texto>                   energia, entropia, histograma"},
- {"create",   cmd_create,   "create <palavra> [definição]       cria palavra no léxico"},
- {"words",    cmd_words,    "words                             lista o léxico"},
- {"find",     cmd_find,     "find <palavra>                    busca no léxico"},
- {"forget",   cmd_forget,   "forget <palavra>                  remove do léxico"},
- {"save",     cmd_save,     "save [arquivo.azlx]               salva léxico (binário+CRC32)"},
- {"load",     cmd_load,     "load [arquivo.azlx]               carrega/importa léxico"},
- {"svg",      cmd_svg,      "svg word <texto> <arq> | grid <arq> | wheel <arq>"},
- {"wav",      cmd_wav,      "wav <texto> <arquivo.wav>          sintetiza o som da palavra"},
- {"spell",    cmd_spell,    "spell <texto>                     leitura fonética dos glifos"},
- {"day",      cmd_day,      "day [AAAAMMDD]                    elemento do dia (arte + essência)"},
- {"quiz",     cmd_quiz,     "quiz [rodadas] [--seed N]          jogo: adivinhe elementos"},
- {"html",     cmd_html,     "html [arquivo.html]               playground interativo"},
- {"bench",    cmd_bench,    "bench                             micro-benchmarks do motor"},
- {"selftest", cmd_selftest, "selftest                          bateria de testes internos"},
- {"quit",     cmd_quit,     "quit | sair | exit                encerra o REPL"},
+ {"help",     cmd_help,     "help                              this help"},
+ {"version",  cmd_version,  "version                           version and modes"},
+ {"about",    cmd_about,    "about                             author, contact, license and credits"},
+ {"tui",      cmd_tui,      "tui                               opens the ncurses interface"},
+ {"repl",     cmd_repl,     "repl                              opens the text REPL"},
+ {"lang",     cmd_lang,     "lang pt|en                        language heuristic"},
+ {"translate",cmd_translate,"translate <text>                 text -> glyphs"},
+ {"decode",   cmd_decode,   "decode <word>                    glyphs + registers + essences"},
+ {"info",     cmd_info,     "info <element|glyph>              details (e.g.: R, RE, THU)"},
+ {"analyze",  cmd_analyze,  "analyze <text>                   energy, entropy, histogram"},
+ {"create",   cmd_create,   "create <word> [definition]        adds a word to the lexicon"},
+ {"words",    cmd_words,    "words                             lists the lexicon"},
+ {"find",     cmd_find,     "find <word>                       searches the lexicon"},
+ {"forget",   cmd_forget,   "forget <word>                     removes from the lexicon"},
+ {"save",     cmd_save,     "save [file.azlx]                  saves the lexicon (binary+CRC32)"},
+ {"load",     cmd_load,     "load [file.azlx]                  loads/imports the lexicon"},
+ {"svg",      cmd_svg,      "svg word <text> <file> | grid <file> | wheel <file>"},
+ {"wav",      cmd_wav,      "wav <text> <file.wav>             synthesizes the word sound"},
+ {"spell",    cmd_spell,    "spell <text>                      phonetic reading of the glyphs"},
+ {"day",      cmd_day,      "day [YYYYMMDD]                    element of the day (art + essence)"},
+ {"quiz",     cmd_quiz,     "quiz [rounds] [--seed N]          game: guess elements"},
+ {"html",     cmd_html,     "html [file.html]                  interactive playground"},
+ {"bench",    cmd_bench,    "bench                             engine micro-benchmarks"},
+ {"selftest", cmd_selftest, "selftest                          internal test battery"},
+ {"quit",     cmd_quit,     "quit | exit                       closes the REPL"},
 };
 static int cmd_help(int argc,char **argv){
     (void)argc;(void)argv;
-    printf("  ABAZITH ENGINE v%s — modos: sem argumentos=TUI · tui · repl · <comando>\n",AZ_VERSION);
-    printf("  comandos:\n");
+    printf("  ABAZITH ENGINE v%s — modes: no arguments=TUI · tui · repl · <command>\n",AZ_VERSION);
+    printf("  commands:\n");
     for(size_t i=0;i<sizeof COMMANDS/sizeof COMMANDS[0];i++)
         printf("    %s\n",COMMANDS[i].usage);
     return 0;
 }
 static int dispatch(int argc,char **argv){
     const char *cmd=argv[0];
-    if(!strcmp(cmd,"sair")||!strcmp(cmd,"exit")||!strcmp(cmd,"q")) return 99;
+    if(!strcmp(cmd,"exit")||!strcmp(cmd,"q")) return 99;
     if(!strcmp(cmd,"--help")||!strcmp(cmd,"-h")) cmd="help";
     else if(!strcmp(cmd,"--version")||!strcmp(cmd,"-v")) cmd="version";
     for(size_t i=0;i<sizeof COMMANDS/sizeof COMMANDS[0];i++)
         if(!strcmp(cmd,COMMANDS[i].name)) return COMMANDS[i].fn(argc,argv);
-    printf("  comando desconhecido: %s (use help)\n",argv[0]);
+    printf("  unknown command: %s (use help)\n",argv[0]);
     return 1;
 }
 static int split_line(char *s,char **av,int max){
@@ -2028,12 +2080,12 @@ static int split_line(char *s,char **av,int max){
 static void banner(void){
     printf("+----------------------------------------------+\n");
     printf("|    A B A Z I T H   E N G I N E   v%-3s        |\n",AZ_VERSION);
-    printf("|    24 elementos · 5 registros · 120 glifos   |\n");
-    printf("|    implementação local não oficial do        |\n");
-    printf("|    sistema de abazith.com                    |\n");
+    printf("|    24 elements · 5 registers · 120 glyphs    |\n");
+    printf("|    non-official local implementation of      |\n");
+    printf("|    the abazith.com system                    |\n");
     printf("|    F E R M I ∞ H A R T · BSD-3-Clause        |\n");
     printf("+----------------------------------------------+\n");
-    printf("digite 'help' para ver os comandos · 'tui' abre a interface\n");
+    printf("type 'help' to see the commands · 'tui' opens the interface\n");
 }
 static int repl_loop(void){
     banner();
@@ -2052,10 +2104,10 @@ static int repl_loop(void){
 }
 
 /* ------------------------------------------------------------------ */
-/* 11. TUI ncurses: interface completa                                  */
-/*    Painéis: Texto, Grade, Roda, Léxico, Análise, Jogo e Ajuda.     */
-/*    Mouse, temas de cor, editor UTF-8 com cursor, rolagem por       */
-/*    PgUp/PgDn/Home/End e salvamento só quando sujo.                  */
+/* 11. ncurses TUI: the full interface                                 */
+/*    Panels: Text, Grid, Wheel, Lexicon, Analysis, Game and Help.     */
+/*    Mouse, color themes, UTF-8 editor with cursor, scrolling via     */
+/*    PgUp/PgDn/Home/End and save only when dirty.                     */
 /* ------------------------------------------------------------------ */
 enum { TAB_TRANS=0, TAB_GRID, TAB_WHEEL, TAB_LEX, TAB_ANA, TAB_GAME, TAB_HELP, N_TABS };
 enum { CP_INK=1, CP_ACC, CP_DIM, CP_SEL, CP_ERR, CP_BAR, CP_TAB, CP_OK };
@@ -2064,14 +2116,14 @@ typedef struct {
     int  tab;
     char text[512];
     AzWord word;
-    int  strip_left, dec_top;          /* traduzir: rolagens            */
-    int  grid_r, grid_c;               /* grade: cursor                 */
+    int  strip_left, dec_top;          /* translate: scroll offsets      */
+    int  grid_r, grid_c;               /* grid: cursor                  */
     int  grid_top, grid_left;
-    int  wheel_el, wheel_reg;          /* roda: seleção                 */
-    int  lex_sel, lex_top;             /* léxico: cursor/rolagem        */
+    int  wheel_el, wheel_reg;          /* wheel: selection              */
+    int  lex_sel, lex_top;             /* lexicon: cursor/scroll         */
     int  ana_top, help_top;
     char msg[256];
-    int  msg_kind;                     /* 0 info · 1 ok · 2 erro        */
+    int  msg_kind;                     /* 0 info · 1 ok · 2 error        */
 } State;
 static State S;
 static bool g_color=false;
@@ -2079,21 +2131,21 @@ static bool g_default_bg=false;
 static volatile sig_atomic_t g_quit=0;
 static void on_sig(int sig){ (void)sig; g_quit=1; }
 
-/* --- temas de cor ---------------------------------------------------- */
+/* --- color themes ----------------------------------------------------- */
 typedef struct {
     const char *name;
     short ink, acc, dim, sel_fg, sel_bg, bar_fg, bar_bg, err, ok;
 } Theme;
 static const Theme THEMES[]={
- {"âmbar",  COLOR_WHITE, COLOR_YELLOW,  COLOR_CYAN,  COLOR_BLACK, COLOR_YELLOW,
+ {"amber",  COLOR_WHITE, COLOR_YELLOW,  COLOR_CYAN,  COLOR_BLACK, COLOR_YELLOW,
             COLOR_BLACK, COLOR_CYAN,   COLOR_RED,  COLOR_GREEN},
- {"ciano",  COLOR_WHITE, COLOR_CYAN,    COLOR_BLUE,  COLOR_BLACK, COLOR_CYAN,
+ {"cyan",   COLOR_WHITE, COLOR_CYAN,    COLOR_BLUE,  COLOR_BLACK, COLOR_CYAN,
             COLOR_BLACK, COLOR_BLUE,   COLOR_RED,  COLOR_GREEN},
- {"verde",  COLOR_WHITE, COLOR_GREEN,   COLOR_CYAN,  COLOR_BLACK, COLOR_GREEN,
+ {"green",  COLOR_WHITE, COLOR_GREEN,   COLOR_CYAN,  COLOR_BLACK, COLOR_GREEN,
             COLOR_BLACK, COLOR_BLUE,   COLOR_RED,  COLOR_GREEN},
  {"magenta",COLOR_WHITE, COLOR_MAGENTA, COLOR_CYAN,  COLOR_BLACK, COLOR_MAGENTA,
             COLOR_BLACK, COLOR_BLUE,   COLOR_RED,  COLOR_GREEN},
- {"azul",   COLOR_WHITE, COLOR_BLUE,    COLOR_CYAN,  COLOR_WHITE, COLOR_BLUE,
+ {"blue",   COLOR_WHITE, COLOR_BLUE,    COLOR_CYAN,  COLOR_WHITE, COLOR_BLUE,
             COLOR_WHITE, COLOR_BLUE,   COLOR_RED,  COLOR_CYAN},
 };
 #define N_THEMES ((int)(sizeof THEMES/sizeof THEMES[0]))
@@ -2132,11 +2184,11 @@ static void reparse(void){
     S.strip_left=0; S.dec_top=0;
 }
 
-/* --- estado do jogo (aba 6) ------------------------------------------ */
+/* --- game state (tab 6) ----------------------------------------------- */
 typedef struct {
     QuizQ q; uint32_t seed;
     int score, streak, best;
-    int chosen;            /* -1 = ainda sem resposta */
+    int chosen;            /* -1 = not answered yet */
     char fb[256];
 } Game;
 static Game G;
@@ -2157,18 +2209,18 @@ static void game_answer(int k){
     } else {
         G.streak=0;
         if(G.q.kind==QK_REG)
-            snprintf(G.fb,sizeof G.fb,"✗ era %s",REG_NAME[G.q.reg]);
+            snprintf(G.fb,sizeof G.fb,"✗ it was %s",REG_NAME[G.q.reg]);
         else
-            snprintf(G.fb,sizeof G.fb,"✗ era %s (%s)",ELEMENTS[G.q.el].name,
+            snprintf(G.fb,sizeof G.fb,"✗ it was %s (%s)",ELEMENTS[G.q.el].name,
                      ELEMENTS[G.q.el].essence);
     }
 }
 
 /* ------------------------------------------------------------------ */
-/* Rasterizador: mesma geometria procedural do SVG, em caracteres      */
-/* valores: 0 vazio · 1 tinta · 2 esmaecido                            */
+/* Rasterizer: same official geometry as the SVG, in characters        */
+/* values: 0 empty · 1 ink · 2 dimmed                                   */
 /* ------------------------------------------------------------------ */
-typedef struct { int w,h; unsigned char v[9][13]; } Art;   /* máx 13x9 */
+typedef struct { int w,h; unsigned char v[9][13]; } Art;   /* max 13x9 */
 static void art_clear(Art *a,int w,int h){ a->w=w; a->h=h; memset(a->v,0,sizeof a->v); }
 static void art_plot(Art *a,double x,double y,int val){
     int px=(int)lround((x+1.25)/2.5*(a->w-1));
@@ -2179,68 +2231,63 @@ static void art_plot(Art *a,double x,double y,int val){
 static void art_line(Art *a,double x0,double y0,double x1,double y1,int val){
     for(int k=0;k<=20;k++){ double t=k/20.0; art_plot(a,x0+(x1-x0)*t,y0+(y1-y0)*t,val); }
 }
-static void art_poly(Art *a,double r,int n,int val){
-    for(int k=0;k<n;k++){
-        double a0=-PI/2+2*PI*k/n, a1=-PI/2+2*PI*(k+1)/n;
-        art_line(a,r*cos(a0),r*sin(a0),r*cos(a1),r*sin(a1),val);
-    }
-}
-static void art_star(Art *a,double r,int n,double inner,int val){
-    for(int k=0;k<n;k++){
-        double a0=-PI/2+2*PI*k/n, am=a0+PI/n, a1=-PI/2+2*PI*(k+1)/n;
-        double x0=r*cos(a0),y0=r*sin(a0),cx=r*inner*cos(am),cy=r*inner*sin(am);
-        double x1=r*cos(a1),y1=r*sin(a1);
-        for(int s=0;s<=20;s++){
-            double t=s/20.0,u=1-t;
-            art_plot(a,u*u*x0+2*u*t*cx+t*t*x1,u*u*y0+2*u*t*cy+t*t*y1,val);
+static void art_path_seg(void *va,double x0,double y0,double x1,double y1,
+                         double x2,double y2,double x3,double y3,int kind){
+    Art *a=va;
+    /* 24x24 (center 12) -> the same [-1.25,1.25] space as art_plot */
+    #define AX(px) (((px)-12.0)/12.0*1.25*1.15)
+    #define AY(py) (-((py)-12.0)/12.0*1.25*1.15)
+    if(kind==3){
+        art_plot(a,AX(x1),AY(y1),1);
+    } else if(kind==4){
+        art_line(a,AX(x0),AY(y0),AX(x1),AY(y1),1);
+    } else if(kind==0){
+        art_line(a,AX(x0),AY(y0),AX(x1),AY(y1),1);
+    } else if(kind==1){
+        for(int k=0;k<=20;k++){
+            double t=k/20.0,u=1-t;
+            double bx=u*u*u*AX(x0)+3*u*u*t*AX(x1)+3*u*t*t*AX(x2)+t*t*t*AX(x3);
+            double by=u*u*u*AY(y0)+3*u*u*t*AY(y1)+3*u*t*t*AY(y2)+t*t*t*AY(y3);
+            art_plot(a,bx,by,1);
+        }
+    } else {
+        for(int k=0;k<=20;k++){
+            double t=k/20.0,u=1-t;
+            double bx=u*u*AX(x0)+2*u*t*AX(x1)+t*t*AX(x2);
+            double by=u*u*AY(y0)+2*u*t*AY(y1)+t*t*AY(y2);
+            art_plot(a,bx,by,1);
         }
     }
+    #undef AX
+    #undef AY
 }
-static void art_circle(Art *a,double r,int val){
-    for(int k=0;k<64;k++){ double t=2*PI*k/64; art_plot(a,r*cos(t),r*sin(t),val); }
-}
-static void art_disc(Art *a,double r,int val){
-    for(int py=0;py<a->h;py++) for(int px=0;px<a->w;px++){
-        double x=(double)px/(a->w-1)*2.5-1.25, y=1.25-(double)py/(a->h-1)*2.5;
-        if(x*x+y*y<=r*r) a->v[py][px]=(unsigned char)val;
-    }
-}
-static void art_wave(Art *a,int cycles,int square,double amp,int val){
-    for(int k=0;k<=60;k++){
-        double t=k/60.0, x=-1+2*t, s=sin(2*PI*cycles*t);
-        art_plot(a,x,amp*(square?(s>=0?1.0:-1.0):s),val);
+static void art_circle_seg(void *va,double gx,double gy,double gr){
+    Art *a=va;
+    double x=(gx-12.0)/12.0*1.25*1.15, y=-(gy-12.0)/12.0*1.25*1.15;
+    double rr=gr/12.0*1.25*1.15;
+    if(rr<0.08){ art_plot(a,x,y,1); return; }
+    for(int k=0;k<32;k++){
+        double t=2*PI*k/32;
+        art_plot(a,x+rr*cos(t),y+rr*sin(t),1);
     }
 }
 static void render_art(Art *a,int el,int reg){
-    const Element *e=&ELEMENTS[el];
     art_clear(a,a->w,a->h);
-    switch(e->family){
-    case FAM_PLOSIVA: case FAM_SONORANTE:
-        if(reg==REG_A)          art_poly(a,1.0,e->sides,1);
-        else if(reg==REG_U)     art_star(a,1.0,e->sides,0.45,1);
-        else if(reg==REG_GERAL){art_circle(a,1.06,2); art_poly(a,1.0,e->sides,1);}
-        else if(reg==REG_I)    {art_star(a,1.0,e->sides,0.35,1); art_disc(a,0.13,1);}
-        else                    art_star(a,1.12,e->sides,0.22,1);
-        break;
-    case FAM_FRICATIVA:
-        if(reg==REG_A)          art_wave(a,e->sides,1,0.45,1);
-        else if(reg==REG_U)     art_wave(a,e->sides,0,0.62,1);
-        else if(reg==REG_GERAL){art_circle(a,1.12,2); art_wave(a,e->sides,0,0.5,1);}
-        else if(reg==REG_I)    {art_wave(a,e->sides,0,0.62,1); art_disc(a,0.13,1);}
-        else                    art_wave(a,e->sides,0,0.95,1);
-        break;
-    case FAM_VOGAL:
-        for(int k=1;k<=e->sides;k++) art_circle(a,(double)k/e->sides,1);
-        if(reg==REG_GERAL) art_circle(a,1.15,2);
-        if(reg==REG_I)     art_disc(a,0.13,1);
-        if(reg==REG_A)     art_disc(a,0.22,1);
-        if(reg==REG_E)
-            for(int k=0;k<8;k++){
-                double t=2*PI*k/8;
-                art_line(a,1.05*cos(t),1.05*sin(t),1.24*cos(t),1.24*sin(t),1);
-            }
-        break;
+    /* Rasterizes the official outline (24x24) into the text grid: the
+       same glyph as the playground wheel and grid, in characters.    */
+    const char *g=GLYPH_PATH[el][reg];
+    const char *p=g;
+    while((p=strstr(p,"d=\""))){
+        p+=3;
+        const char *q=strchr(p,'"');
+        if(!q) break;
+        char *d=xmalloc((size_t)(q-p)+1);
+        memcpy(d,p,(size_t)(q-p)); d[q-p]=0;
+        path_walk(d,art_path_seg,a);
+        free(d);
+        p=q;
     }
+    circles_walk(GLYPH_PATH[el][reg],art_circle_seg,a);
 }
 static void art_to_win(WINDOW *win,int y,int x,const Art *a,int reg){
     int mh,mw; getmaxyx(win,mh,mw);
@@ -2253,7 +2300,7 @@ static void art_to_win(WINDOW *win,int y,int x,const Art *a,int reg){
 }
 
 /* ------------------------------------------------------------------ */
-/* UTF-8, editor de linha e diálogos                                   */
+/* UTF-8, line editor and dialogs                                      */
 /* ------------------------------------------------------------------ */
 static size_t utf8_char_len(unsigned char c){
     if(c<0x80) return 1;
@@ -2397,41 +2444,41 @@ static int wrap_text(const char *s,int width,char out[][160],int maxlines){
 static void popup_glyph(int el,int reg){
     const Element *e=&ELEMENTS[el];
     int H=16,W=56;
-    if(H>LINES-2||W>COLS-2){ msg(2,"terminal pequeno demais para o popup"); return; }
+    if(H>LINES-2||W>COLS-2){ msg(2,"terminal too small for the popup"); return; }
     WINDOW *win=newwin(H,W,(LINES-H)/2,(COLS-W)/2);
     if(!win) return;
     keypad(win,TRUE);
     wattrset(win,CA(CP_INK)); wbkgd(win,CA(CP_INK));
     box(win,0,0);
     AzGlyph g={el,reg}; char nm[8]; glyph_name(&g,nm);
-    char title[64]; snprintf(title,sizeof title," %s · glifo %s ",e->name,nm);
+    char title[64]; snprintf(title,sizeof title," %s · glyph %s ",e->name,nm);
     int tw=utf8_cols(title,0,strlen(title));
     wattrset(win,CA(CP_ACC)|A_BOLD); mvwaddstr(win,0,(W-tw)/2,title);
     Art a; art_clear(&a,11,7); render_art(&a,el,reg);
     art_to_win(win,3,3,&a,reg);
     wattrset(win,CA(CP_INK));
-    mvwprintw(win,2,17,"elemento %s · /%s/",e->name,e->ipa);
-    mvwprintw(win,3,17,"%s %s",MANNER_NAME[e->manner],e->voiced?"sonora":"surda");
+    mvwprintw(win,2,17,"element %s · /%s/",e->name,e->ipa);
+    mvwprintw(win,3,17,"%s %s",MANNER_NAME[e->manner],e->voiced?"voiced":"voiceless");
     wattrset(win,CA(CP_ACC));
-    mvwprintw(win,4,17,"registro: %s",REG_NAME[reg]);
+    mvwprintw(win,4,17,"register: %s",REG_NAME[reg]);
     wattrset(win,CA(CP_INK));
     char lines[6][160];
     int n=wrap_text(e->essence,W-20,lines,6);
     for(int i=0;i<n&&6+i<H-4;i++) mvwaddstr(win,6+i,17,lines[i]);
-    char forms[128]="formas:";
+    char forms[128]="forms:";
     for(int r=0;r<5;r++){
         AzGlyph gg={el,r}; char n2[8]; glyph_name(&gg,n2);
         size_t l=strlen(forms); snprintf(forms+l,sizeof forms-l," %s",n2);
     }
     wattrset(win,CA(CP_DIM)); mvwaddstr(win,H-4,3,forms);
-    mvwaddstr(win,H-2,3,"qualquer tecla fecha");
+    mvwaddstr(win,H-2,3,"press any key to close");
     wrefresh(win);
     wgetch(win);
     delwin(win);
 }
 static void popup_word(LexEntry *e){
     int H=15,W=60;
-    if(H>LINES-2||W>COLS-2){ msg(2,"terminal pequeno demais para o popup"); return; }
+    if(H>LINES-2||W>COLS-2){ msg(2,"terminal too small for the popup"); return; }
     WINDOW *win=newwin(H,W,(LINES-H)/2,(COLS-W)/2);
     if(!win) return;
     keypad(win,TRUE);
@@ -2453,14 +2500,14 @@ static void popup_word(LexEntry *e){
     int n2=wrap_text(strip,W-6,lines,5);
     wattrset(win,CA(CP_ACC));
     for(int i=0;i<n2&&6+i<H-2;i++) mvwaddstr(win,6+i,3,lines[i]);
-    wattrset(win,CA(CP_DIM)); mvwaddstr(win,H-2,3,"qualquer tecla fecha");
+    wattrset(win,CA(CP_DIM)); mvwaddstr(win,H-2,3,"press any key to close");
     wrefresh(win);
     wgetch(win);
     delwin(win);
 }
 
 /* ------------------------------------------------------------------ */
-/* Painéis                                                             */
+/* Panels                                                              */
 /* ------------------------------------------------------------------ */
 static void clip_utf8(const char *s,int maxcols,char *out,size_t cap){
     size_t i=0,o=0; int cols=0;
@@ -2483,12 +2530,12 @@ static void bar(char *out,double frac,int width){
 static const int GRID_ORDER[5]={REG_E,REG_I,REG_GERAL,REG_U,REG_A};
 
 static void panel_trans(int y0,int h,int w){
-    attrset(CA(CP_DIM)); mvaddstr(y0,1,"texto:");
+    attrset(CA(CP_DIM)); mvaddstr(y0,1,"text:");
     if(S.text[0]){
         char tmp[600]; clip_utf8(S.text,w-9,tmp,sizeof tmp);
         attrset(CA(CP_INK)|A_BOLD); mvaddstr(y0,8,tmp);
     } else {
-        attrset(CA(CP_DIM)); mvaddstr(y0,8,"(vazio — pressione i para editar)");
+        attrset(CA(CP_DIM)); mvaddstr(y0,8,"(empty — press i to edit)");
     }
     int cell=13, vis=w/cell; if(vis<1) vis=1;
     int maxleft=(int)S.word.n-vis; if(maxleft<0) maxleft=0;
@@ -2507,12 +2554,12 @@ static void panel_trans(int y0,int h,int w){
         attrset(CA(CP_DIM));
         mvaddstr(y0+10,x+5,REG_SHORT[g->reg]);
     }
-    if(!S.word.n){ attrset(CA(CP_DIM)); mvaddstr(y0+5,2,"(sem glifos)"); }
+    if(!S.word.n){ attrset(CA(CP_DIM)); mvaddstr(y0+5,2,"(no glyphs)"); }
     if(h<14) return;
     attrset(CA(CP_DIM));
-    char div[256]; clip_utf8("── decodificação ─────────────────────────────────────────────────────",w-2,div,sizeof div);
+    char div[256]; clip_utf8("── decoding ──────────────────────────────────────────────────────────",w-2,div,sizeof div);
     mvaddstr(y0+11,1,div);
-    mvprintw(y0+12,1,"%2s  %-5s  %-2s  %-21s  %s","#","glifo","el","registro","essência (local)");
+    mvprintw(y0+12,1,"%2s  %-5s  %-2s  %-21s  %s","#","glyph","el","register","essence (local)");
     int rows=h-13; if(rows<0) rows=0;
     int maxtop=(int)S.word.n-rows; if(maxtop<0) maxtop=0;
     if(S.dec_top>maxtop) S.dec_top=maxtop;
@@ -2532,7 +2579,7 @@ static void panel_trans(int y0,int h,int w){
     }
 }
 static void panel_grid(int y0,int h,int w){
-    const int cw=9,ch=7,left=3;
+    const int cw=11,ch=7,left=3;
     int cols_vis=(w-left)/cw; if(cols_vis<1) cols_vis=1;
     int rows_vis=(h-2)/ch;   if(rows_vis<1) rows_vis=1;
     if(S.grid_c<S.grid_left) S.grid_left=S.grid_c;
@@ -2541,7 +2588,7 @@ static void panel_grid(int y0,int h,int w){
     if(S.grid_r>=S.grid_top+rows_vis) S.grid_top=S.grid_r-rows_vis+1;
     if(S.grid_left<0) S.grid_left=0;
     if(S.grid_top<0) S.grid_top=0;
-    Art a; art_clear(&a,7,5);
+    Art a; art_clear(&a,9,5);
     for(int ci=0;ci<cols_vis&&S.grid_left+ci<N_ELEM;ci++){
         int el=S.grid_left+ci;
         attrset(CA(CP_ACC)|A_BOLD);
@@ -2568,9 +2615,9 @@ static void panel_grid(int y0,int h,int w){
     char tmp[600]; clip_utf8(line,w-2,tmp,sizeof tmp);
     attrset(CA(CP_DIM)); mvaddstr(y0+h-1,1,tmp);
 }
-/* Roda polar dinâmica: 24 elementos (ângulo) x 5 registros (anéis).
-   Desenha os anéis e os pontos diretamente na tela, em vez de rasterizar
-   um canvas fixo — assim a roda inteira cabe em qualquer terminal.     */
+/* Dynamic polar wheel: 24 elements (angle) x 5 registers (rings).
+   Draws the rings and points straight to the screen instead of
+   rasterizing a fixed canvas — so the whole wheel fits any terminal.  */
 static int g_wcx=0, g_wcy=0;
 static double g_wrx=10, g_wry=5;
 static double reg_radius(int reg){ return 0.35+0.65*reg/4.0; }
@@ -2615,9 +2662,9 @@ static void panel_wheel(int y0,int h,int w){
     if(vw<1) vw=1;
     if(vh<1) vh=1;
     wheel_geometry(vw,vh);
-    wheel_ring(y0,vw,vh,4);                 /* contorno externo */
+    wheel_ring(y0,vw,vh,4);                 /* outer outline */
     if(S.wheel_reg!=4) wheel_ring(y0,vw,vh,S.wheel_reg);
-    /* os 24 raios de 5 pontos formam os anéis visualmente */
+    /* the 24 spokes of 5 points form the rings visually */
     for(int el=0;el<N_ELEM;el++){
         bool sel_el=(el==S.wheel_el);
         for(int r=0;r<5;r++){
@@ -2629,7 +2676,7 @@ static void panel_wheel(int y0,int h,int w){
             wheel_plot(y0,vw,vh,x,y,ch,at);
         }
     }
-    /* raio do elemento selecionado */
+    /* radius of the selected element */
     double sa=-PI/2+2*PI*S.wheel_el/N_ELEM;
     for(int k=0;k<=64;k++){
         double f=0.20+0.80*k/64.0;
@@ -2643,13 +2690,13 @@ static void panel_wheel(int y0,int h,int w){
         attr_t at=(r==S.wheel_reg)?CA(CP_SEL)|A_BOLD:CA(CP_ACC)|A_BOLD;
         wheel_plot(y0,vw,vh,x,y,ch,at);
     }
-    /* legenda dos registros (do anel externo E ao interno A) */
+    /* register legend (from outer ring E to inner A) */
     for(int r=4;r>=0;r--){
         int ly=g_wcy+(4-r)-2;
         attr_t at=(r==S.wheel_reg)?CA(CP_ACC)|A_BOLD:CA(CP_DIM);
         wheel_plot(y0,vw,vh,1,ly,REG_SHORT[r],at);
     }
-    /* nomes dos 24 elementos em volta */
+    /* names of the 24 elements around */
     for(int el=0;el<N_ELEM;el++){
         double a=-PI/2+2*PI*el/N_ELEM;
         int lx=(int)lround(g_wcx+(g_wrx+3)*cos(a));
@@ -2675,18 +2722,18 @@ static void panel_wheel(int y0,int h,int w){
     mvaddnstr(y0+10,ix+1,REG_NAME[S.wheel_reg],iw-2);
     attrset(CA(CP_DIM));
     mvprintw(y0+11,ix+1,"/%s/ %s",ELEMENTS[S.wheel_el].ipa,
-             ELEMENTS[S.wheel_el].voiced?"sonora":"surda");
+             ELEMENTS[S.wheel_el].voiced?"voiced":"voiceless");
     char lines[8][160];
     int n=wrap_text(ELEMENTS[S.wheel_el].essence,iw-2,lines,8);
     attrset(CA(CP_INK));
     for(int i=0;i<n&&13+i<h-1;i++) mvaddstr(y0+13+i,ix+1,lines[i]);
     attrset(CA(CP_DIM));
-    if(h>2) mvaddnstr(y0+h-1,ix+1,"←→ som · ↑↓ registro",iw-2);
+    if(h>2) mvaddnstr(y0+h-1,ix+1,"←→ sound · ↑↓ register",iw-2);
 }
 static LexEntry **lex_list=NULL;
 static size_t lex_n=0, lex_cap=0, lex_cache_rev=(size_t)-1;
 static void lex_snapshot(void){
-    if(lex_cache_rev!=g_lex.rev){        /* só reagrupa/ordena quando mudou */
+    if(lex_cache_rev!=g_lex.rev){        /* only regroup/sort when changed */
         if(g_lex.count>lex_cap){
             size_t nc=lex_cap?lex_cap:64;
             while(nc<g_lex.count) nc*=2;
@@ -2707,14 +2754,14 @@ static void lex_snapshot(void){
 static void panel_lex(int y0,int h,int w){
     lex_snapshot();
     char head[300];
-    snprintf(head,sizeof head,"%zu palavra(s)%s · Enter ver · a adicionar · d apagar · s salvar · l carregar",
+    snprintf(head,sizeof head,"%zu word(s)%s · Enter view · a add · d delete · s save · l load",
              g_lex.count,g_lex.dirty?" *":"");
     char htmp[300]; clip_utf8(head,w-2,htmp,sizeof htmp);
     attrset(CA(CP_DIM));
     mvaddstr(y0,1,htmp);
     if(!lex_n){
         attrset(CA(CP_DIM));
-        mvaddstr(y0+2,2,"(léxico vazio — pressione a para criar a primeira palavra)");
+        mvaddstr(y0+2,2,"(empty lexicon — press a to create the first word)");
         return;
     }
     int rows=h-2; if(rows<1) rows=1;
@@ -2738,29 +2785,29 @@ static void panel_ana(int y0,int h,int w){
     AzStats st; az_stats(&S.word,&st);
     if(!st.total){
         attrset(CA(CP_DIM));
-        mvaddstr(y0+1,2,"(sem glifos — vá à aba Texto e pressione i para digitar um texto)");
+        mvaddstr(y0+1,2,"(no glyphs — go to the Text tab and press i to type some text)");
         return;
     }
     char tt[600]; clip_utf8(S.text,140,tt,sizeof tt);
-    snprintf(lines[n++],160,"texto: %.140s",tt);
-    snprintf(lines[n++],160,"glifos: %zu · idioma: %s · tema: %s",st.total,
+    snprintf(lines[n++],160,"text: %.140s",tt);
+    snprintf(lines[n++],160,"glyphs: %zu · language: %s · theme: %s",st.total,
              g_lang?"EN":"PT",THEMES[g_theme].name);
     lines[n++][0]=0;
     char b[128];
     bar(b,st.energy,20);
-    snprintf(lines[n++],160,"densidade energética: %.3f [%.70s] %s",st.energy,b,
+    snprintf(lines[n++],160,"energy density: %.3f [%.70s] %s",st.energy,b,
              energy_label(st.energy));
     bar(b,st.entropy/st.entropy_max,20);
-    snprintf(lines[n++],160,"entropia: %.3f bits (%.1f%% do máximo) [%.70s]",
+    snprintf(lines[n++],160,"entropy: %.3f bits (%.1f%% of maximum) [%.70s]",
              st.entropy,100*st.entropy/st.entropy_max,b);
     lines[n++][0]=0;
-    snprintf(lines[n++],160,"registros:");
+    snprintf(lines[n++],160,"registers:");
     for(int r=0;r<5;r++){
         bar(b,st.total?(double)st.regs[r]/st.total:0,20);
         snprintf(lines[n++],160,"  %s %-22s [%.70s] %zu",REG_SHORT[r],REG_NAME[r],b,st.regs[r]);
     }
     lines[n++][0]=0;
-    snprintf(lines[n++],160,"elementos:");
+    snprintf(lines[n++],160,"elements:");
     size_t mx=1; for(int e=0;e<N_ELEM;e++) if(st.cnt[e]>mx) mx=st.cnt[e];
     for(int e=0;e<N_ELEM;e++){
         bar(b,(double)st.cnt[e]/mx,20);
@@ -2779,15 +2826,15 @@ static void panel_game(int y0,int h,int w){
     (void)w;
     if(!G.seed) game_init();
     attrset(CA(CP_ACC)|A_BOLD);
-    mvaddstr(y0,1,"JOGO · adivinhe o glifo");
+    mvaddstr(y0,1,"GAME · guess the glyph");
     attrset(CA(CP_DIM));
-    mvprintw(y0,28,"acertos %d · sequência %d · recorde %d",G.score,G.streak,G.best);
+    mvprintw(y0,28,"correct %d · streak %d · record %d",G.score,G.streak,G.best);
     Art a; art_clear(&a,11,7); render_art(&a,G.q.el,G.q.reg);
     art_to_win(stdscr,y0+2,3,&a,G.q.reg);
     AzGlyph g={G.q.el,G.q.reg}; char gname[8]; glyph_name(&g,gname);
     attrset(CA(CP_INK)|A_BOLD);
     mvprintw(y0+2,18,"%s",quiz_prompt(&G.q));
-    if(G.q.kind==QK_REG){ attrset(CA(CP_ACC)); mvprintw(y0+3,18,"glifo: %s",gname); }
+    if(G.q.kind==QK_REG){ attrset(CA(CP_ACC)); mvprintw(y0+3,18,"glyph: %s",gname); }
     else if(G.q.kind==QK_ESS){ attrset(CA(CP_ACC)); mvprintw(y0+3,18,"\"%s\"",ELEMENTS[G.q.el].essence); }
     else if(G.q.kind==QK_IPA){ attrset(CA(CP_ACC)); mvprintw(y0+3,18,"/%s/",ELEMENTS[G.q.el].ipa); }
     for(int i=0;i<4;i++){
@@ -2799,71 +2846,71 @@ static void panel_game(int y0,int h,int w){
     }
     attrset(CA(CP_DIM));
     if(G.chosen>=0&&h>10) mvaddstr(y0+10,18,G.fb);
-    if(h>12) mvaddstr(y0+h-1,1,"1-4 ou clique responde · n próxima · r reinicia");
+    if(h>12) mvaddstr(y0+h-1,1,"1-4 or click answers · n next · r restart");
 }
 static const char *HELP_LINES[]={
- "ABAZITH ENGINE · TUI v" AZ_VERSION " — frontend ncurses",
- "do sistema Abazith (abazith.com)",
+ "ABAZITH ENGINE · TUI v" AZ_VERSION " — ncurses frontend",
+ "for the Abazith system (abazith.com)",
  "",
- "O sistema: 24 elementos sonoros, cada um com 5 registros",
- "(do físico A ao energético E), formando 120 glifos.",
- "Cada glifo é uma sílaba: o som do elemento mais a vogal",
- "do registro. Glifos procedurais e essências são heurísticas",
- "locais; os significados oficiais estão em abazith.com.",
+ "The system: 24 sound elements, each with 5 registers",
+ "(from physical A to energetic E), forming 120 glyphs.",
+ "Each glyph is a syllable: the element sound plus the",
+ "register vowel. Essences and phonetic reading are local",
+ "heuristics; the official meanings are at abazith.com.",
  "",
- "NAVEGAÇÃO GLOBAL",
- "  1..7 / Tab / Shift-Tab   troca de painel",
- "                           (no painel Jogo, 1..4 responde)",
- "  L                        alterna heurística PT / EN",
- "  T                        alterna tema de cor",
- "                           (âmbar/ciano/verde/magenta/azul)",
- "  ?                        abre esta ajuda",
- "                          mouse: abas, glifos, roda e léxico",
- "  q                        sair (salva se houver alterações)",
+ "GLOBAL NAVIGATION",
+ "  1..7 / Tab / Shift-Tab   switch panel",
+ "                           (in the Game panel, 1..4 answers)",
+ "  L                        toggles PT / EN heuristic",
+ "  T                        cycle color theme",
+ "                           (amber/cyan/green/magenta/blue)",
+ "  ?                        open this help",
+ "                          mouse: tabs, glyphs, wheel and lexicon",
+ "  q                        quit (saves if there are changes)",
  "",
- "PAINEL TEXTO (TRADUZIR)",
- "  i          editar o texto (UTF-8; ← → Home End Delete)",
- "  ← / →      rolar a faixa de glifos",
- "  ↑ / ↓      rolar a tabela (PgUp/PgDn também)",
- "  e / v      exportar SVG da palavra / sintetizar WAV",
+ "TEXT PANEL (TRANSLATE)",
+ "  i          edit the text (UTF-8; ← → Home End Delete)",
+ "  ← / →      scroll the glyph strip",
+ "  ↑ / ↓      scroll the table (PgUp/PgDn too)",
+ "  e / v      export word SVG / synthesize WAV",
  "",
- "PAINEL GRADE",
- "  setas      mover o cursor pelos 120 glifos",
- "  Home/End   ir ao primeiro/último elemento",
- "  Enter      abrir detalhes do glifo",
- "  e          exportar a grade completa em SVG",
+ "GRID PANEL",
+ "  arrows     move the cursor across the 120 glyphs",
+ "  Home/End   go to the first/last element",
+ "  Enter      open glyph details",
+ "  e          export the full grid as SVG",
  "",
- "PAINEL RODA",
- "  ← / →      escolher o elemento (24 sons)",
- "  ↑ / ↓      escolher o registro (5 anéis)",
- "  Enter      detalhes · e exportar a roda em SVG",
+ "WHEEL PANEL",
+ "  ← / →      choose the element (24 sounds)",
+ "  ↑ / ↓      choose the register (5 rings)",
+ "  Enter      details · e export the wheel as SVG",
  "",
- "PAINEL LÉXICO",
- "  a / d      adicionar / apagar palavra",
- "  Enter      ver palavra em glifos",
- "  s / l      salvar / carregar .azlx (binário + CRC32)",
- "  PgUp/PgDn  rolar a lista · Home/End ir ao início/fim",
+ "LEXICON PANEL",
+ "  a / d      add / delete word",
+ "  Enter      view word in glyphs",
+ "  s / l      save / load .azlx (binary + CRC32)",
+ "  PgUp/PgDn  scroll the list · Home/End go to start/end",
  "",
- "PAINEL ANÁLISE",
- "  ↑ / ↓      rolar · usa o texto do painel Texto",
+ "ANALYSIS PANEL",
+ "  ↑ / ↓      scroll · uses the text from the Text panel",
  "",
- "PAINEL JOGO",
- "  1..4       responder a alternativa",
- "  mouse      clicar numa alternativa (após responder, avança)",
- "  n          próxima pergunta (após responder)",
- "  r          reiniciar placar",
+ "GAME PANEL",
+ "  1..4       answer the option",
+ "  mouse      click an option (after answering, advances)",
+ "  n          next question (after answering)",
+ "  r          restart the score",
  "",
- "MODOS DE EXECUÇÃO",
- "  ./abazith       TUI        ./abazith repl   REPL de texto",
- "  ./abazith help  ajuda      ./abazith selftest  testes",
- "  amb.: ABAZITH_LEX=<arquivo> · ABAZITH_LANG=pt|en",
- "        NO_COLOR=1 desliga as cores; autosave em ABAZITH_LEX",
+ "RUN MODES",
+ "  ./abazith       TUI        ./abazith repl   text REPL",
+ "  ./abazith help  help       ./abazith selftest  tests",
+ "  env: ABAZITH_LEX=<file> · ABAZITH_LANG=pt|en",
+ "       NO_COLOR=1 disables colors; autosave to ABAZITH_LEX",
  "",
- "SOBRE",
+ "ABOUT",
  "  F E R M I ∞ H A R T · contact@fermihart.com",
- "  github.com/fermihart · Licença BSD-3-Clause",
- "  Sistema Abazith: Samuel Alderson e Matt Garrett (abazith.com).",
- "  Créditos completos: AUTHORS · implementação local não oficial.",
+ "  github.com/fermihart · BSD-3-Clause license",
+ "  Abazith system: Samuel Alderson and Matt Garrett (abazith.com).",
+ "  Full credits: AUTHORS · non-official local implementation.",
 };
 static void panel_help(int y0,int h,int w){
     static char disp[256][240];
@@ -2894,10 +2941,10 @@ static void draw(void){
     move(0,0); for(int x=0;x<COLS;x++) addch(' ');
     mvaddstr(0,1,"ABAZITH ENGINE · TUI v" AZ_VERSION);
     char right[128];
-    snprintf(right,sizeof right,"%s · %zu palavras%s · tema %s",
+    snprintf(right,sizeof right,"%s · %zu words%s · theme %s",
              g_lang?"EN":"PT",g_lex.count,g_lex.dirty?" *":"",THEMES[g_theme].name);
     if(27+(int)strlen(right)<=COLS) mvaddstr(0,COLS-(int)strlen(right),right);
-    static const char *tabs[N_TABS]={"1 Texto","2 Grade","3 Roda","4 Léxico","5 Análise","6 Jogo","7 Ajuda"};
+    static const char *tabs[N_TABS]={"1 Text","2 Grid","3 Wheel","4 Lexicon","5 Analysis","6 Game","7 Help"};
     memset(g_tab_w,0,sizeof g_tab_w);
     int x=1;
     for(int i=0;i<N_TABS;i++){
@@ -2924,13 +2971,13 @@ static void draw(void){
     char tmp[600]; clip_utf8(S.msg,COLS-2,tmp,sizeof tmp);
     mvaddstr(LINES-2,1,tmp);
     static const char *keys[N_TABS]={
-     "i editar · ←→ faixa · ↑↓ tabela · e SVG · v WAV · T tema · mouse · q sair",
-     "setas mover · Enter detalhe · e grade.svg · T tema · mouse · q sair",
-     "←→ elemento · ↑↓ registro · Enter detalhe · e roda.svg · T tema · q sair",
-     "a adicionar · d apagar · Enter ver · s salvar · l carregar · T tema · q sair",
-     "↑↓ rolar · análise do texto da aba Texto · T tema · q sair",
-     "1-4 ou clique · n próxima · r reinicia · T tema · q sair",
-     "↑↓ rolar · T tema · mouse · Tab painéis · q sair"};
+     "i edit · ←→ strip · ↑↓ table · e SVG · v WAV · T theme · mouse · q quit",
+     "arrows move · Enter details · e grid.svg · T theme · mouse · q quit",
+     "←→ element · ↑↓ register · Enter details · e wheel.svg · T theme · q quit",
+     "a add · d delete · Enter view · s save · l load · T theme · q quit",
+     "↑↓ scroll · analysis of the Text tab text · T theme · q quit",
+     "1-4 or click · n next · r restart · T theme · q quit",
+     "↑↓ scroll · T theme · mouse · Tab panels · q quit"};
     attrset(CA(CP_DIM));
     move(LINES-1,0); for(int i=0;i<COLS;i++) addch(' ');
     clip_utf8(keys[S.tab],COLS-2,tmp,sizeof tmp);
@@ -2939,13 +2986,13 @@ static void draw(void){
 }
 
 /* ------------------------------------------------------------------ */
-/* Teclas por painel                                                   */
+/* Keys per panel                                                      */
 /* ------------------------------------------------------------------ */
 static void key_trans(int c){
     if(c=='i'){
         if(edit_line(2,8,S.text,sizeof S.text,COLS-9)){
             reparse();
-            msg(1,"%zu glifo(s) gerados",S.word.n);
+            msg(1,"%zu glyph(s) generated",S.word.n);
         }
         redrawwin(stdscr);
     }
@@ -2956,19 +3003,19 @@ static void key_trans(int c){
     else if(c==KEY_PPAGE){ S.dec_top-=5; if(S.dec_top<0) S.dec_top=0; }
     else if(c==KEY_NPAGE) S.dec_top+=5;
     else if(c=='e'){
-        if(!S.word.n){ msg(2,"nada para exportar"); return; }
+        if(!S.word.n){ msg(2,"nothing to export"); return; }
         char path[256];
-        if(prompt("arquivo SVG:","palavra.svg",path,sizeof path)){
+        if(prompt("SVG file:","word.svg",path,sizeof path)){
             char title[600]; snprintf(title,sizeof title,"ABAZITH · %s",S.text);
-            if(svg_word_file(&S.word,path,title)==0) msg(1,"SVG exportado: %s",path);
-            else msg(2,"falha ao escrever %s",path);
+            if(svg_word_file(&S.word,path,title)==0) msg(1,"SVG exported: %s",path);
+            else msg(2,"failed to write %s",path);
         }
         redrawwin(stdscr);
     }
     else if(c=='v'){
-        if(!S.word.n){ msg(2,"nada para sintetizar"); return; }
+        if(!S.word.n){ msg(2,"nothing to synthesize"); return; }
         char path[256];
-        if(prompt("arquivo WAV:","som.wav",path,sizeof path)){
+        if(prompt("WAV file:","sound.wav",path,sizeof path)){
             FVec out={0};
             for(size_t i=0;i<S.word.n;i++){
                 if(S.word.v[i].el<0){
@@ -2978,7 +3025,7 @@ static void key_trans(int c){
                 synth_glyph(&out,S.word.v[i].el,S.word.v[i].reg);
             }
             if(wav_write(path,&out)==0) msg(1,"WAV: %.2f s -> %s",(double)out.n/FS,path);
-            else msg(2,"falha ao escrever %s",path);
+            else msg(2,"failed to write %s",path);
             free(out.v);
         }
         redrawwin(stdscr);
@@ -2997,9 +3044,9 @@ static void key_grid(int c){
     }
     else if(c=='e'){
         char path[256];
-        if(prompt("arquivo SVG da grade:","grade.svg",path,sizeof path)){
-            if(svg_grid_file(path)==0) msg(1,"grade dos 120 glifos -> %s",path);
-            else msg(2,"falha ao escrever %s",path);
+        if(prompt("grid SVG file:","grid.svg",path,sizeof path)){
+            if(svg_grid_file(path)==0) msg(1,"120-glyph grid -> %s",path);
+            else msg(2,"failed to write %s",path);
         }
         redrawwin(stdscr);
     }
@@ -3015,9 +3062,9 @@ static void key_wheel(int c){
     }
     else if(c=='e'){
         char path[256];
-        if(prompt("arquivo SVG da roda:","roda.svg",path,sizeof path)){
-            if(svg_wheel_file(path)==0) msg(1,"roda dos 24 sons -> %s",path);
-            else msg(2,"falha ao escrever %s",path);
+        if(prompt("wheel SVG file:","wheel.svg",path,sizeof path)){
+            if(svg_wheel_file(path)==0) msg(1,"wheel of 24 sounds -> %s",path);
+            else msg(2,"failed to write %s",path);
         }
         redrawwin(stdscr);
     }
@@ -3031,11 +3078,11 @@ static void key_lex(int c){
     else if(c==KEY_END) S.lex_sel=(int)lex_n-1;
     else if(c=='a'){
         char word[128]={0},def[256]={0};
-        if(prompt("nova palavra:","",word,sizeof word)&&word[0]){
-            if(prompt("definição:","",def,sizeof def)){
-                if(!def[0]) snprintf(def,sizeof def,"(sem definição)");
+        if(prompt("new word:","",word,sizeof word)&&word[0]){
+            if(prompt("definition:","",def,sizeof def)){
+                if(!def[0]) snprintf(def,sizeof def,"(no definition)");
                 lex_put(&g_lex,word,def);
-                msg(1,"palavra criada: %s",word);
+                msg(1,"word created: %s",word);
                 lex_snapshot();
                 for(size_t i=0;i<lex_n;i++)
                     if(!strcmp(lex_list[i]->word,word)){ S.lex_sel=(int)i; break; }
@@ -3045,34 +3092,34 @@ static void key_lex(int c){
     }
     else if(c=='d'){
         lex_snapshot();
-        if(!lex_n){ msg(2,"léxico vazio"); return; }
+        if(!lex_n){ msg(2,"empty lexicon"); return; }
         LexEntry *e=lex_list[S.lex_sel];
         char w[128]; snprintf(w,sizeof w,"%s",e->word);
-        msg(0,"apagar '%s'? (s/n)",w);
+        msg(0,"delete '%s'? (y/n)",w);
         draw();
         timeout(-1);
         int k; do{ k=getch(); }while(k==ERR&&!g_quit);
         timeout(200);
-        if(k=='s'||k=='S'){ lex_del(&g_lex,w); msg(1,"removida: %s",w); }
-        else msg(0,"remoção cancelada");
+        if(k=='y'||k=='Y'){ lex_del(&g_lex,w); msg(1,"removed: %s",w); }
+        else msg(0,"deletion cancelled");
     }
     else if(c=='s'){
         char path[256];
-        if(prompt("salvar em:",g_lex_path,path,sizeof path)){
+        if(prompt("save to:",g_lex_path,path,sizeof path)){
             if(lex_save(&g_lex,path)==0){
                 snprintf(g_lex_path,sizeof g_lex_path,"%s",path);
-                msg(1,"léxico salvo (%zu palavras): %s",g_lex.count,path);
+                msg(1,"lexicon saved (%zu words): %s",g_lex.count,path);
             }
-            else msg(2,"falha ao salvar");
+            else msg(2,"failed to save");
         }
         redrawwin(stdscr);
     }
     else if(c=='l'){
         char path[256];
-        if(prompt("carregar de:",g_lex_path,path,sizeof path)){
+        if(prompt("load from:",g_lex_path,path,sizeof path)){
             long r=lex_load(&g_lex,path);
-            if(r>=0){ msg(1,"%ld palavra(s) carregadas",r); S.lex_sel=0; S.lex_top=0; }
-            else msg(2,"falha ao carregar (código %ld)",r);
+            if(r>=0){ msg(1,"%ld word(s) loaded",r); S.lex_sel=0; S.lex_top=0; }
+            else msg(2,"failed to load (code %ld)",r);
         }
         redrawwin(stdscr);
     }
@@ -3175,7 +3222,7 @@ static void handle_mouse(void){
         if(be>=0){
             bool same=(S.wheel_el==be&&S.wheel_reg==br);
             S.wheel_el=be; S.wheel_reg=br;
-            msg(1,"roda: %s · %s",ELEMENTS[be].name,REG_NAME[br]);
+            msg(1,"wheel: %s · %s",ELEMENTS[be].name,REG_NAME[br]);
             if(dbl||same) popup_glyph(S.wheel_el,S.wheel_reg);
         }
         return;
@@ -3184,7 +3231,7 @@ static void handle_mouse(void){
         int y0=2;
         int row=my-(y0+5);
         if(mx>=17&&row>=0&&row<4){
-            if(G.chosen>=0) game_new();   /* já respondeu: clique avança */
+            if(G.chosen>=0) game_new();   /* already answered: click advances */
             else game_answer(row);
         } else if(G.chosen>=0&&my>=y0+10&&my<=y0+11){
             game_new();
@@ -3207,14 +3254,14 @@ static void handle_mouse(void){
 }
 
 /* ------------------------------------------------------------------ */
-/* Comando `day`: usa o rasterizador de caracteres (definido acima).   */
+/* `day` command: uses the character rasterizer (defined above).       */
 /* ------------------------------------------------------------------ */
 static int cmd_day(int argc,char **argv){
     int y,m,d; day_today(&y,&m,&d);
     if(argc>1){
         const char *s=argv[1]; bool ok=strlen(s)==8;
         for(int i=0;i<8&&ok;i++) if(!isdigit((unsigned char)s[i])) ok=false;
-        if(!ok){ printf("uso: day [AAAAMMDD]\n"); return 1; }
+        if(!ok){ printf("usage: day [YYYYMMDD]\n"); return 1; }
         y=(s[0]-'0')*1000+(s[1]-'0')*100+(s[2]-'0')*10+(s[3]-'0');
         m=(s[4]-'0')*10+(s[5]-'0');
         d=(s[6]-'0')*10+(s[7]-'0');
@@ -3223,7 +3270,7 @@ static int cmd_day(int argc,char **argv){
     int el=day_el,reg=day_reg;
     const Element *e=&ELEMENTS[el];
     AzGlyph g={el,reg}; char nm[8]; glyph_name(&g,nm);
-    printf("  ABAZITH · elemento do dia %04d-%02d-%02d\n",y,m,d);
+    printf("  ABAZITH · element of the day %04d-%02d-%02d\n",y,m,d);
     Art a; art_clear(&a,11,7); render_art(&a,el,reg);
     for(int r=0;r<a.h;r++){
         printf("  ");
@@ -3231,32 +3278,32 @@ static int cmd_day(int argc,char **argv){
             fputs(a.v[r][c]==1?"██":a.v[r][c]==2?"░░":"  ",stdout);
         putchar('\n');
     }
-    printf("  %s · %s · glifo %s\n",e->name,REG_NAME[reg],nm);
-    printf("  /%s/ · %s %s\n",e->ipa,MANNER_NAME[e->manner],e->voiced?"sonora":"surda");
-    printf("  essência: %s\n",e->essence);
-    printf("  formas:");
+    printf("  %s · %s · glyph %s\n",e->name,REG_NAME[reg],nm);
+    printf("  /%s/ · %s %s\n",e->ipa,MANNER_NAME[e->manner],e->voiced?"voiced":"voiceless");
+    printf("  essence: %s\n",e->essence);
+    printf("  forms:");
     for(int r=0;r<5;r++){ AzGlyph gg={el,r}; char n2[8]; glyph_name(&gg,n2); printf(" %s",n2); }
     printf("\n");
     return 0;
 }
 
 /* ------------------------------------------------------------------ */
-/* Loop principal da TUI                                               */
+/* TUI main loop                                                       */
 /* ------------------------------------------------------------------ */
 static int tui_run(void){
     if(!isatty(STDIN_FILENO)||!isatty(STDOUT_FILENO)){
-        fprintf(stderr,"a TUI precisa de um terminal interativo (use ./abazith repl)\n");
+        fprintf(stderr,"the TUI needs an interactive terminal (use ./abazith repl)\n");
         return 1;
     }
     g_quit=0;
     day_refresh();
     setlocale(LC_ALL,"");
     ESCDELAY=25;
-    long lr=g_lex_load_rc;   /* carga feita no main; -1 se o arquivo não existia */
+    long lr=g_lex_load_rc;   /* load done in main; -1 if the file did not exist */
     snprintf(S.text,sizeof S.text,"abazith");
     reparse();
     S.wheel_el=EL_R; S.wheel_reg=REG_E;
-    unsetenv("LINES"); unsetenv("COLUMNS");  /* usa o tamanho real do terminal */
+    unsetenv("LINES"); unsetenv("COLUMNS");  /* use the real terminal size */
     initscr();
     cbreak(); noecho(); keypad(stdscr,TRUE); curs_set(0);
     g_color=has_colors()&&getenv("NO_COLOR")==NULL;
@@ -3278,17 +3325,17 @@ static int tui_run(void){
     mouseinterval(200);
     signal(SIGINT,on_sig);
     timeout(200);
-    if(lr==-1) msg(0,"bem-vindo · elemento do dia: %s %s · 1..7 navega · i edita · T tema · mouse · q sai",
+    if(lr==-1) msg(0,"welcome · element of the day: %s %s · 1..7 navigates · i edits · T theme · mouse · q quits",
                    ELEMENTS[day_el].name,REG_SHORT[day_reg]);
-    else if(lr>=0) msg(1,"léxico carregado: %ld palavra(s) de %s",lr,g_lex_path);
-    else msg(2,"aviso: falha ao carregar %s (código %ld) — arquivo preservado",
+    else if(lr>=0) msg(1,"lexicon loaded: %ld word(s) from %s",lr,g_lex_path);
+    else msg(2,"warning: failed to load %s (code %ld) — file preserved",
              g_lex_path,lr);
     for(;;){
         if(g_quit) break;
         if(LINES<18||COLS<64){
             erase();
             attrset(CA(CP_ERR));
-            mvprintw(LINES/2,2,"terminal muito pequeno (%dx%d) — mínimo 64x18 · q sai",COLS,LINES);
+            mvprintw(LINES/2,2,"terminal too small (%dx%d) — minimum 64x18 · q quits",COLS,LINES);
             refresh();
             int c=getch();
             if(c=='q'||g_quit) break;
@@ -3307,10 +3354,10 @@ static int tui_run(void){
         if(c=='?'){ S.tab=TAB_HELP; continue; }
         if(c=='\t'){ S.tab=(S.tab+1)%N_TABS; continue; }
         if(c==KEY_BTAB){ S.tab=(S.tab+N_TABS-1)%N_TABS; continue; }
-        if(c=='L'){ g_lang^=1; reparse(); msg(1,"heurística: %s",g_lang?"EN (inglês)":"PT (português)"); continue; }
+        if(c=='L'){ g_lang^=1; reparse(); msg(1,"heuristic: %s",g_lang?"EN (English)":"PT (Portuguese)"); continue; }
         if(c=='T'){
-            if(!g_color) msg(2,"terminal sem cores");
-            else { g_theme=(g_theme+1)%N_THEMES; apply_theme(g_theme); msg(1,"tema: %s",THEMES[g_theme].name); }
+            if(!g_color) msg(2,"terminal without colors");
+            else { g_theme=(g_theme+1)%N_THEMES; apply_theme(g_theme); msg(1,"theme: %s",THEMES[g_theme].name); }
             continue;
         }
         switch(S.tab){
@@ -3327,17 +3374,17 @@ static int tui_run(void){
     int rc=0;
     if(g_lex.dirty){
         if(lex_save(&g_lex,g_lex_path)==0)
-            printf("léxico salvo em %s (%zu palavras)\n",g_lex_path,g_lex.count);
-        else { fprintf(stderr,"falha ao salvar %s\n",g_lex_path); rc=1; }
+            printf("lexicon saved to %s (%zu words)\n",g_lex_path,g_lex.count);
+        else { fprintf(stderr,"failed to save %s\n",g_lex_path); rc=1; }
     }
     free(lex_list); lex_list=NULL; lex_n=lex_cap=0;
     aw_free(&S.word);
-    printf("até a próxima radiação.\n");
+    printf("until the next radiation.\n");
     return rc;
 }
 
 /* ------------------------------------------------------------------ */
-/* 12. Entrada: TUI por padrão; REPL/CLI conforme argumentos           */
+/* 12. Entry: TUI by default; REPL/CLI depending on arguments          */
 /* ------------------------------------------------------------------ */
 int main(int argc,char **argv){
     const char *env=getenv("ABAZITH_LEX");
@@ -3353,35 +3400,35 @@ int main(int argc,char **argv){
         ? (isatty(STDIN_FILENO)&&isatty(STDOUT_FILENO))
         : !strcmp(argv[1],"tui");
     bool repl_mode=(argc==1)? !tui_mode : !strcmp(argv[1],"repl");
-    /* 'load' explícito controla a própria carga: não faz sentido importar
-       o léxico padrão e depois mesclar o arquivo pedido nele. */
+    /* an explicit 'load' controls its own loading: it makes no sense to
+       import the default lexicon and then merge the requested file into it. */
     bool skip_autoload=(argc>1&&!strcmp(argv[1],"load"));
 
     g_lex_load_rc=skip_autoload ? -1 : lex_load(&g_lex,g_lex_path);
     if(!skip_autoload&&g_lex_load_rc<-1&&!tui_mode)
-        fprintf(stderr,"aviso: falha ao carregar %s (código %ld) — arquivo preservado\n",
+        fprintf(stderr,"warning: failed to load %s (code %ld) — file preserved\n",
                 g_lex_path,g_lex_load_rc);
 
     int rc=0;
     if(argc==1){
         if(tui_mode) rc=tui_run();
-        else rc=repl_loop();       /* entrada canalizada: modo texto */
+        else rc=repl_loop();       /* piped input: text mode */
     } else {
         rc=dispatch(argc-1,argv+1);
         if(rc==99) rc=0;
     }
 
-    /* CLI e REPL persistem aqui; a TUI salva dentro de tui_run(),
-       depois de endwin(), para poder mostrar mensagens no terminal. */
+    /* CLI and REPL persist here; the TUI saves inside tui_run(),
+       after endwin(), so it can show messages in the terminal. */
     if(!tui_mode&&g_lex.dirty){
         if(lex_save(&g_lex,g_lex_path)==0)
-            printf("léxico salvo em %s (%zu palavras)\n",g_lex_path,g_lex.count);
+            printf("lexicon saved to %s (%zu words)\n",g_lex_path,g_lex.count);
         else {
-            fprintf(stderr,"falha ao salvar %s\n",g_lex_path);
+            fprintf(stderr,"failed to save %s\n",g_lex_path);
             if(!rc) rc=1;
         }
     }
-    if(repl_mode) printf("até a próxima radiação.\n");
+    if(repl_mode) printf("until the next radiation.\n");
 
     lex_free(&g_lex);
     return rc;

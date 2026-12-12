@@ -8,146 +8,149 @@
 
 <div align="center">
   <img src="assets/badge-c11.svg" alt="C11 · ncursesw">
-  <img src="assets/badge-tests.svg" alt="52 testes · ASan/UBSan">
-  <img src="assets/badge-glyphs.svg" alt="120 glifos · 24 × 5">
+  <img src="assets/badge-tests.svg" alt="52 tests · ASan/UBSan">
+  <img src="assets/badge-glyphs.svg" alt="120 glyphs · 24 × 5">
   <img src="assets/badge-license.svg" alt="BSD-3-Clause">
 </div>
 
 <br>
 
 <div align="center">
-  <sub><b>NÃO OFICIAL</b> · implementação local do sistema <a href="https://abazith.com/">Abazith</a>, criado por Samuel Alderson e Matt Garrett</sub>
+  <sub><b>NON-OFFICIAL</b> · local implementation of the <a href="https://abazith.com/">Abazith</a> system, created by Samuel Alderson and Matt Garrett</sub>
 </div>
 
 <div align="center">
-  <a href="https://fermihart.github.io/abazith/"><b>▶ playground ao vivo</b></a>
+  <a href="https://fermihart.github.io/abazith/"><b>▶ live playground</b></a>
 </div>
 
 ---
 
-> **A roda não é um alfabeto: é um instrumento.**
-> O ângulo é o som — 24 elementos. O raio é o registro — 5 camadas, do físico ao
-> energético. Cada glifo é uma sílaba. 24 × 5 = 120.
+> **The wheel is not an alphabet: it is an instrument.**
+> The angle is the sound — 24 elements. The radius is the register — 5 layers, from physical to
+> energetic. Each glyph is a syllable. 24 × 5 = 120. The glyph outlines follow the
+> official chart of [abazith.com](https://abazith.com/) — the same drawing on the wheel, the grid, the
+> playground and the TUI.
 
-## A roda
-
-<div align="center">
-  <img src="assets/wheel.svg" width="620" alt="a roda dos 24 elementos em 5 registros">
-</div>
-
-## Um glifo, cinco registros
+## The wheel
 
 <div align="center">
-  <img src="assets/registers.svg" width="760" alt="o elemento R nos cinco registros">
+  <img src="assets/wheel.svg" width="620" alt="the wheel of the 24 elements in 5 registers">
 </div>
 
-O mesmo som em cinco humores. `A` é o físico, `U` o físico velado, `·` o geral,
-`I` o energético encarnado e `E` o energético. O glifo `RO` fica fora do
-espectro: carrega o físico **e** o energético ao mesmo tempo.
+## One glyph, five registers
 
-## Os 120 glifos
+<div align="center">
+  <img src="assets/registers.svg" width="760" alt="the element R in the five registers">
+</div>
 
-<img src="assets/grid.svg" width="100%" alt="grade dos 120 glifos: 24 elementos por 5 registros">
+The same sound in five moods. `A` is the physical, `U` the veiled physical, `·` the general,
+`I` the embodied energetic and `E` the energetic. The glyph `RO` sits outside the
+spectrum: it carries the physical **and** the energetic at the same time.
 
-## Jogue agora
+## The 120 glyphs
 
-<img src="assets/terminal.svg" width="100%" alt="terminal: translate e day">
+<img src="assets/grid.svg" width="100%" alt="grid of the 120 glyphs: 24 elements by 5 registers">
+
+## Play now
+
+<img src="assets/terminal.svg" width="100%" alt="terminal: translate and day">
 
 ```bash
-make                            # compila
-./abazith                       # TUI (7 abas, mouse, temas)
-./abazith quiz 5                # jogo no terminal
-./abazith html abazith.html      # playground interativo no navegador
+make                            # build
+./abazith                       # TUI (7 tabs, mouse, themes)
+./abazith quiz 5                # terminal game
+./abazith html abazith.html      # interactive playground in the browser
 ```
 
-## A TUI viva
+## The living TUI
 
-Capturas reais da interface (ncurses), quadro a quadro:
+Real captures of the interface (ncurses), frame by frame:
 
 <div align="center">
 <table>
 <tr>
-<td align="center"><img src="assets/tui-tabs.gif" width="440" alt="navegação entre abas"><br><sub><b>navegação</b> · 1..7 troca de aba · T troca o tema</sub></td>
-<td align="center"><img src="assets/tui-wheel.gif" width="440" alt="roda polar"><br><sub><b>a roda</b> · ←→ som · ↑↓ registro · Enter detalha</sub></td>
+<td align="center"><img src="assets/tui-tabs.gif" width="440" alt="tab navigation"><br><sub><b>navigation</b> · 1..7 switches tab · T switches theme</sub></td>
+<td align="center"><img src="assets/tui-wheel.gif" width="440" alt="polar wheel"><br><sub><b>the wheel</b> · ←→ sound · ↑↓ register · Enter details</sub></td>
 </tr>
 <tr>
-<td align="center"><img src="assets/tui-game.gif" width="440" alt="aba jogo"><br><sub><b>o jogo</b> · 1..4 responde · n próxima</sub></td>
-<td align="center"><img src="assets/tui-text.gif" width="440" alt="texto e análise"><br><sub><b>texto → análise</b> · i edita · 5 analisa</sub></td>
+<td align="center"><img src="assets/tui-game.gif" width="440" alt="game tab"><br><sub><b>the game</b> · 1..4 answers · n next</sub></td>
+<td align="center"><img src="assets/tui-text.gif" width="440" alt="text and analysis"><br><sub><b>text → analysis</b> · i edits · 5 analyzes</sub></td>
 </tr>
 </table>
 </div>
 
 <details>
-<summary><b>Todos os comandos</b></summary>
+<summary><b>All commands</b></summary>
 
 ```text
-help                              esta ajuda
-version                           versão e modos
-about                             autor, contato, licença e créditos
-tui                               abre a interface ncurses
-repl                              abre o REPL de texto
-lang pt|en                        heurística de idioma
-translate <texto>                 texto -> glifos
-decode <palavra>                  glifos + registros + essências
-info <elemento|glifo>             detalhes (ex.: R, RE, THU)
-analyze <texto>                   energia, entropia, histograma
-create <palavra> [definição]       cria palavra no léxico
-words                             lista o léxico
-find <palavra>                    busca no léxico
-forget <palavra>                  remove do léxico
-save [arquivo.azlx]               salva léxico (binário+CRC32)
-load [arquivo.azlx]               carrega/importa léxico
-svg word <texto> <arq> | grid <arq> | wheel <arq>
-wav <texto> <arquivo.wav>          sintetiza o som da palavra
-spell <texto>                     leitura fonética dos glifos
-day [AAAAMMDD]                    elemento do dia (arte + essência)
-quiz [rodadas] [--seed N]          jogo: adivinhe elementos
-html [arquivo.html]               playground interativo
-bench                             micro-benchmarks do motor
-selftest                          bateria de testes internos
-quit | sair | exit                encerra o REPL
+help                              this help
+version                           version and modes
+about                             author, contact, license and credits
+tui                               opens the ncurses interface
+repl                              opens the text REPL
+lang pt|en                        language heuristic
+translate <text>                  text -> glyphs
+decode <word>                     glyphs + registers + essences
+info <element|glyph>              details (e.g.: R, RE, THU)
+analyze <text>                    energy, entropy, histogram
+create <word> [definition]        adds a word to the lexicon
+words                             lists the lexicon
+find <word>                       searches the lexicon
+forget <word>                     removes from the lexicon
+save [file.azlx]                  saves the lexicon (binary+CRC32)
+load [file.azlx]                  loads/imports the lexicon
+svg word <text> <file> | grid <file> | wheel <file>
+wav <text> <file.wav>              synthesizes the word sound
+spell <text>                      phonetic reading of the glyphs
+day [YYYYMMDD]                    element of the day (art + essence)
+quiz [rounds] [--seed N]           game: guess elements
+html [file.html]                  interactive playground
+bench                             engine micro-benchmarks
+selftest                          internal test battery
+quit | exit                       closes the REPL
 ```
 
 </details>
 
-## Compile
+## Build
 
-Requer `ncursesw`:
+Requires `ncursesw`:
 
 ```bash
-make          # gera ./abazith
-make test     # roda o autoteste (52 verificações)
+make          # builds ./abazith
+make test     # runs the selftest (52 checks)
 make asan     # AddressSanitizer + UBSan
 make playground
 ```
 
 Debian/Ubuntu: `sudo apt install libncurses-dev` · Fedora: `sudo dnf install ncurses-devel`
 
-Variáveis: `ABAZITH_LEX=<arquivo>` (léxico), `ABAZITH_LANG=pt|en`,
-`NO_COLOR=1` (desliga cores).
+Environment variables: `ABAZITH_LEX=<file>` (lexicon), `ABAZITH_LANG=pt|en`,
+`NO_COLOR=1` (disables colors).
 
-## Estrutura
+## Layout
 
-| caminho | papel |
+| path | role |
 |---|---|
-| `abazith.c` | motor completo em um único arquivo (G2P, SVG, DSP, léxico, quiz, TUI) |
-| `assets/` | arte do README, gerada pelo próprio motor |
-| `Makefile` | build, testes, sanitizadores e playground |
-| `AUTHORS` | créditos do sistema original e da implementação local |
+| `abazith.c` | complete engine in a single file (G2P, SVG, DSP, lexicon, quiz, TUI) |
+| `abazith_glyphs.h` | the 120 official glyph outlines (abazith.com chart) |
+| `assets/` | README art, generated by the engine itself |
+| `Makefile` | build, tests, sanitizers and playground |
+| `AUTHORS` | credits for the original system and the local implementation |
 | `LICENSE` | BSD-3-Clause |
 
-## Autores
+## Authors
 
-- **Sistema Abazith (conceito original):** Samuel Alderson e Matt Garrett · <https://abazith.com/>
-- **Implementação local (ABAZITH ENGINE):** F E R M I ∞ H A R T · contact@fermihart.com · <https://github.com/fermihart>
+- **Abazith system (original concept):** Samuel Alderson and Matt Garrett · <https://abazith.com/>
+- **Local implementation (ABAZITH ENGINE):** F E R M I ∞ H A R T · contact@fermihart.com · <https://github.com/fermihart>
 
-Créditos completos em [`AUTHORS`](AUTHORS).
+Full credits in [`AUTHORS`](AUTHORS).
 
-## Licença
+## License
 
-O código desta implementação é distribuído sob **BSD-3-Clause** (texto
-completo em [`LICENSE`](LICENSE)). A licença cobre o código desta
-implementação, não o sistema Abazith nem sua propriedade intelectual, que
-permanece com seus criadores.
+The code of this implementation is distributed under **BSD-3-Clause** (full
+text in [`LICENSE`](LICENSE)). The license covers the code of this
+implementation, not the Abazith system or its intellectual property, which
+remains with its creators.
 
-<div align="center"><sub>feito para estudo e contemplação · ∞</sub></div>
+<div align="center"><sub>made for study and contemplation · ∞</sub></div>

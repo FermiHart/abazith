@@ -8,7 +8,7 @@ TARGET  := abazith
 
 all: $(TARGET)
 
-$(TARGET): abazith.c
+$(TARGET): abazith.c abazith_glyphs.h
 	$(CC) $(CFLAGS) -o $@ $< $(LDLIBS)
 
 test: $(TARGET)
